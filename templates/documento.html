@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>{{titulo}} {{numero}}</title>
+<style>
+  @page { size: A4; margin: 15mm; }
+  body { font-family: sans-serif; font-size: 10pt; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 3px 5px; text-align: left; vertical-align: top; }
+  th { border-bottom: 1px solid #000; }
+  .num { text-align: right; white-space: nowrap; }
+  .qr { margin-bottom: 4mm; }
+  .qr img { width: 35mm; height: 35mm; display: block; }
+  .cabecera, .partes { display: flex; justify-content: space-between; gap: 10mm; margin-bottom: 6mm; }
+  .cabecera > div, .partes > div { flex: 1; }
+  .logo { max-height: 20mm; max-width: 50mm; }
+  h1 { font-size: 16pt; margin: 0 0 2mm; }
+  .aviso { font-weight: bold; }
+  .doc-lines { margin-bottom: 4mm; }
+  .doc-lines td { border-bottom: 1px solid #ccc; }
+  .desglose { width: auto; margin-left: auto; margin-bottom: 3mm; }
+  .totals { margin-left: auto; width: 70mm; }
+  .totals div { display: flex; justify-content: space-between; padding: 1px 0; }
+  .totals .total { border-top: 1px solid #000; font-weight: bold; font-size: 12pt; margin-top: 2mm; padding-top: 2mm; }
+  .pie p { margin: 2mm 0; }
+</style>
+</head>
+<body>
+{{{qr}}}
+<div class="cabecera">
+  <div>{{{logo}}}<strong>{{emisor_nombre}}</strong><br>NIF {{emisor_nif}}<br>{{{emisor_direccion}}}<br>{{{emisor_contacto}}}</div>
+  <div>
+    <h1>{{titulo}}</h1>
+    <div>Nº <strong>{{numero}}</strong></div>
+    <div>Fecha de emisión: {{fecha_emision}}</div>
+    {{{fecha_operacion}}}
+    {{{aviso}}}
+  </div>
+</div>
+<div class="partes">
+  <div><strong>Cliente</strong><br>{{cliente_nombre}}<br>{{cliente_id}}<br>{{{cliente_direccion}}}</div>
+  <div>{{{rectificada}}}</div>
+</div>
+<table class="doc-lines">
+  <thead><tr><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">IVA</th><th class="num">Importe</th></tr></thead>
+  <tbody>{{{lineas}}}</tbody>
+</table>
+<table class="desglose">
+  <thead><tr><th class="num">Base imponible</th><th class="num">Tipo IVA</th><th class="num">Cuota IVA</th>{{{cabecera_re}}}</tr></thead>
+  <tbody>{{{desglose}}}</tbody>
+</table>
+<div class="totals">{{{totales}}}</div>
+<div class="pie">{{{mencion}}}{{{pago}}}{{{notas}}}</div>
+</body>
+</html>

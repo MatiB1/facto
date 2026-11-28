@@ -1,0 +1,27 @@
+node_modules/
+dist/
+
+# Datos y copias locales
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+backups/
+
+# Secretos
+.env
+.env.*
+
+# Sistema y logs
+Thumbs.db
+desktop.ini
+*.log
+
+# Editor y herramientas locales
+.vscode/
+.claude/
+
+# graphify: solo se versiona el resultado final (graph.json, GRAPH_REPORT.md, graph.html)
+graphify-out/cache/
+graphify-out/manifest.json
+graphify-out/.graphify_*

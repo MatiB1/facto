@@ -1,0 +1,72 @@
+{
+  "name": "facto",
+  "version": "0.1.0",
+  "description": "Facturación de escritorio para autónomos",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron test/run.js",
+    "postinstall": "electron-builder install-app-deps",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "cross-env": "^10.1.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "electron-updater": "^6.8.11",
+    "exceljs": "^4.4.0",
+    "nodemailer": "^10.6.1",
+    "qrcode": "^1.5.4"
+  },
+  "author": "Facto",
+  "build": {
+    "appId": "es.facto.app",
+    "productName": "Facto",
+    "copyright": "Facto",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "templates/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "renderer/icono.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "3082"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "MatiB1",
+        "repo": "facto"
+      }
+    ]
+  }
+}

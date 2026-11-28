@@ -1,0 +1,90 @@
+const { nifValido, normalizarNif } = require('./nif');
+
+const IRPF = [0, 1, 7, 15, 19];
+const IVA = [21, 10, 4];
+const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+const DEFECTOS = { irpf: 0, iva: 21, dias_vencimiento: 30 };
+
+function ibanValido(iban) {
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
+  const numerico = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (c) => c.charCodeAt(0) - 55);
+  return BigInt(numerico) % 97n === 1n;
+}
+
+// Devuelve { emisor, defectos } normalizados o lanza Error con todos los problemas.
+function validar({ emisor: e = {}, defectos: d = {} }) {
+  const errores = [];
+  const t = (v) => String(v ?? '').trim();
+  const emisor = {
+    nombre: t(e.nombre), nif: normalizarNif(e.nif), calle: t(e.calle), cp: t(e.cp),
+    poblacion: t(e.poblacion), provincia: t(e.provincia), email: t(e.email),
+    telefono: t(e.telefono), iban: t(e.iban).toUpperCase().replace(/\s/g, ''), logo: e.logo || '',
+  };
+  for (const [campo, nombre] of [['nombre', 'El nombre o razón social'], ['calle', 'La calle'], ['poblacion', 'La población'], ['provincia', 'La provincia']]) {
+    if (!emisor[campo]) errores.push(`${nombre} es obligatorio.`);
+  }
+  if (!nifValido(emisor.nif)) errores.push('El NIF no es válido.');
+  if (!/^\d{5}$/.test(emisor.cp)) errores.push('El código postal debe tener 5 cifras.');
+  if (!/^\S+@\S+\.\S+$/.test(emisor.email)) errores.push('El email no es válido.');
+  if (emisor.iban && !ibanValido(emisor.iban)) errores.push('El IBAN no es válido.');
+  if (emisor.logo && (!LOGO_RE.test(emisor.logo) || emisor.logo.length > 700_000)) errores.push('El logo debe ser una imagen PNG o JPG de menos de 500 KB.');
+
+  const defectos = { irpf: Number(d.irpf), iva: Number(d.iva), dias_vencimiento: Number(d.dias_vencimiento) };
+  if (!IRPF.includes(defectos.irpf)) errores.push('El IRPF por defecto debe ser 0, 1, 7, 15 o 19 %.');
+  if (!IVA.includes(defectos.iva)) errores.push('El IVA por defecto debe ser 21, 10 o 4 %.');
+  if (!Number.isInteger(defectos.dias_vencimiento) || defectos.dias_vencimiento < 0 || defectos.dias_vencimiento > 365) errores.push('Los días de vencimiento deben estar entre 0 y 365.');
+
+  if (errores.length) throw new Error(errores.join(' '));
+  return { emisor, defectos };
+}
+
+function leer(db, clave) {
+  const fila = db.prepare('SELECT valor FROM config WHERE clave = ?').get(clave);
+  return fila ? JSON.parse(fila.valor) : null;
+}
+
+function escribir(db, clave, valor) {
+  db.prepare('INSERT INTO config (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor')
+    .run(clave, JSON.stringify(valor));
+}
+
+// Ajustes sueltos clave/valor con su valor por defecto y validación. Cada fase añade los suyos aquí.
+const texto = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+const AJUSTES = {
+  email_asunto: { defecto: '{numero} de {emisor}', valido: (v) => texto(v, 200), error: 'El asunto del email es obligatorio (máximo 200 caracteres).' },
+  email_cuerpo: {
+    defecto: 'Hola {cliente},\n\nTe adjunto el documento {numero} por importe de {total}.\n\nUn saludo,\n{emisor}',
+    valido: (v) => texto(v, 5000), error: 'El cuerpo del email es obligatorio (máximo 5000 caracteres).',
+  },
+  abrir_al_iniciar: { defecto: false, valido: (v) => typeof v === 'boolean', error: 'El ajuste de inicio con Windows debe ser sí o no.' },
+  verifactu_entorno: { defecto: 'pruebas', valido: (v) => ['pruebas', 'produccion'].includes(v), error: 'El entorno de Verifactu debe ser "pruebas" o "produccion".' },
+  // Valores de nativeTheme.themeSource de Electron.
+  tema: { defecto: 'system', valido: (v) => ['system', 'light', 'dark'].includes(v), error: 'El tema debe ser claro, oscuro o el del sistema.' },
+};
+
+const ajuste = (db, clave) => leer(db, clave) ?? AJUSTES[clave].defecto;
+const ajustes = (db) => Object.fromEntries(Object.keys(AJUSTES).map((k) => [k, ajuste(db, k)]));
+
+function guardarAjustes(db, cambios) {
+  for (const [k, v] of Object.entries(cambios)) {
+    if (!AJUSTES[k]) throw new Error(`Ajuste desconocido: ${k}.`);
+    if (!AJUSTES[k].valido(v)) throw new Error(AJUSTES[k].error);
+  }
+  db.transaction(() => Object.entries(cambios).forEach(([k, v]) => escribir(db, k, v)))();
+  return ajustes(db);
+}
+
+function obtener(db) {
+  return { emisor: leer(db, 'emisor'), defectos: leer(db, 'defectos') ?? DEFECTOS, ajustes: ajustes(db) };
+}
+
+function guardar(db, datos) {
+  const { emisor, defectos } = validar(datos);
+  db.transaction(() => {
+    escribir(db, 'emisor', emisor);
+    escribir(db, 'defectos', defectos);
+  })();
+  return obtener(db);
+}
+
+module.exports = { obtener, guardar, guardarAjustes, ajuste, leer, escribir, validar, ibanValido, IRPF, IVA, DEFECTOS };

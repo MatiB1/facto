@@ -1,0 +1,140 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { dialog, BrowserWindow, shell } = require('electron');
+const config = require('./config');
+const series = require('./series');
+const clientes = require('./clientes');
+const productos = require('./productos');
+const excel = require('./excel');
+const documentos = require('./documentos');
+const verifactu = require('./verifactu');
+const pdf = require('./pdf');
+const cobros = require('./cobros');
+const inicio = require('./inicio');
+const mail = require('./mail');
+const recurrentes = require('./recurrentes');
+const informes = require('./informes');
+const backup = require('./backup');
+const fechas = require('./fechas');
+const { REGIMENES } = require('./regimenes');
+
+// Canal 'dominio:método'. preload.js debe declarar los mismos nombres.
+// deps: { cifrado, generarPdf } (ver main.js); lo necesitan el correo y, más adelante, las recurrentes.
+function registrar(ipcMain, db, deps) {
+  const ventana = () => BrowserWindow.getFocusedWindow() ?? undefined;
+  const manejadores = {
+    'ping': () => 'pong',
+    'config:obtener': () => config.obtener(db),
+    'config:guardar': (datos) => config.guardar(db, datos),
+    'config:guardarAjustes': (cambios) => {
+      const r = config.guardarAjustes(db, cambios);
+      if ('abrir_al_iniciar' in cambios) deps.aplicarInicio(cambios.abrir_al_iniciar);
+      if ('tema' in cambios) deps.aplicarTema(cambios.tema);
+      return r;
+    },
+    'backup:exportar': async () => {
+      const r = await dialog.showSaveDialog(ventana(), { defaultPath: `facto-${fechas.hoy()}${backup.EXTENSION}`, filters: [{ name: 'Copia de Facto', extensions: ['facto-backup'] }] });
+      if (r.canceled) return null;
+      await backup.exportar(db, r.filePath);
+      return r.filePath;
+    },
+    'backup:restaurar': async () => {
+      const r = await dialog.showOpenDialog(ventana(), { properties: ['openFile'], filters: [{ name: 'Copia de Facto', extensions: ['facto-backup'] }] });
+      if (r.canceled) return null;
+      try {
+        await backup.restaurar(db, r.filePaths[0], deps.dirBackups);
+      } catch (e) {
+        if (!db.open) deps.reiniciar(); // falló después de cerrar la BD: la app no puede seguir sin reiniciar
+        throw e;
+      }
+      deps.reiniciar();
+      return true;
+    },
+    'informes:libro': (filtro) => informes.libroEmitidas(db, filtro),
+    'informes:trimestral': (filtro) => informes.resumenTrimestral(db, filtro),
+    'informes:exportarLibro': async ({ desde, hasta, formato }) => {
+      if (!['xlsx', 'csv'].includes(formato)) throw new Error('Formato no válido.');
+      const libro = informes.libroEmitidas(db, { desde, hasta });
+      const r = await dialog.showSaveDialog(ventana(), {
+        defaultPath: `facturas-emitidas_${desde}_${hasta}.${formato}`, filters: [{ name: formato === 'xlsx' ? 'Excel' : 'CSV', extensions: [formato] }],
+      });
+      if (r.canceled) return null;
+      if (formato === 'xlsx') await excel.exportarLibroXlsx(libro, r.filePath);
+      else excel.exportarLibroCsv(libro, r.filePath);
+      return r.filePath;
+    },
+    'recurrentes:listar': () => recurrentes.listar(db),
+    'recurrentes:obtener': (id) => recurrentes.obtener(db, id),
+    'recurrentes:guardar': (datos) => recurrentes.guardar(db, datos),
+    'recurrentes:borrar': (id) => recurrentes.borrar(db, id),
+    'recurrentes:activar': (id, activa) => recurrentes.activar(db, id, activa),
+    'recurrentes:generarAhora': (id) => recurrentes.generarAhora(db, id, deps),
+    'verifactu:listar': () => verifactu.listar(db),
+    'verifactu:verificar': () => verifactu.verificarCadena(db),
+    'series:listar': () => series.listar(db),
+    'series:crear': (datos) => series.crear(db, datos),
+    'clientes:listar': (filtro) => clientes.listar(db, filtro),
+    'clientes:obtener': (id) => clientes.obtener(db, id),
+    'clientes:guardar': (datos) => clientes.guardar(db, datos),
+    'clientes:borrar': (id) => clientes.borrar(db, id),
+    'clientes:importar': async () => {
+      const r = await dialog.showOpenDialog(ventana(), { properties: ['openFile'], filters: [{ name: 'Excel o CSV', extensions: ['xlsx', 'csv'] }] });
+      return r.canceled ? null : excel.importarClientes(db, r.filePaths[0]);
+    },
+    'clientes:plantilla': async () => {
+      const r = await dialog.showSaveDialog(ventana(), { defaultPath: 'plantilla-clientes.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+      if (r.canceled) return null;
+      await excel.plantillaClientes(r.filePath);
+      return r.filePath;
+    },
+    'regimenes:listar': () => Object.entries(REGIMENES).map(([id, r]) => ({ id, nombre: r.nombre, conIva: r.conIva })),
+    'documentos:nuevo': (tipo) => documentos.nuevo(db, tipo),
+    'documentos:obtener': (id) => documentos.obtener(db, id),
+    'documentos:guardar': (datos) => documentos.guardar(db, datos),
+    'documentos:borrar': (id) => documentos.borrar(db, id),
+    'documentos:emitir': (id) => documentos.emitir(db, id),
+    'documentos:duplicar': (id) => documentos.crearBorradorDesde(db, id),
+    'documentos:verPdf': async (id) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'facto-'));
+      const archivo = path.join(dir, pdf.nombreArchivo(db, id));
+      fs.writeFileSync(archivo, await pdf.generarPdf(db, id));
+      const error = await shell.openPath(archivo);
+      if (error) throw new Error(`No se pudo abrir el PDF: ${error}`);
+    },
+    'documentos:guardarPdf': async (id) => {
+      const r = await dialog.showSaveDialog(ventana(), { defaultPath: pdf.nombreArchivo(db, id), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      if (r.canceled) return null;
+      fs.writeFileSync(r.filePath, await pdf.generarPdf(db, id));
+      return r.filePath;
+    },
+    'documentos:rectificar': (id) => documentos.rectificar(db, id),
+    'documentos:convertir': (id) => documentos.convertir(db, id),
+    'documentos:facturarAlbaranes': (ids) => documentos.facturarAlbaranes(db, ids),
+    'documentos:estadoPresupuesto': (id, estado) => documentos.estadoPresupuesto(db, id, estado),
+    'cobros:resumen': (id) => cobros.resumen(db, id),
+    'cobros:listar': (id) => cobros.listar(db, id),
+    'cobros:registrar': (datos) => cobros.registrar(db, datos),
+    'cobros:marcarCobrada': (id, datos) => cobros.marcarCobrada(db, id, datos),
+    'cobros:borrar': (id) => cobros.borrar(db, id),
+    'cobros:pendientes': () => cobros.pendientes(db),
+    'mail:obtenerSmtp': () => mail.obtenerSmtp(db),
+    'mail:guardarSmtp': (datos) => mail.guardarSmtp(db, datos, deps.cifrado),
+    'mail:enviarPrueba': (destinatario) => mail.enviarPrueba(db, destinatario, deps),
+    'mail:preparar': (id) => mail.preparar(db, id),
+    'mail:enviar': (datos) => mail.enviar(db, datos, deps),
+    'mail:reintentar': (id) => mail.reintentar(db, id, deps),
+    'mail:historial': (documentoId) => mail.historial(db, documentoId),
+    'inicio:resumen': () => inicio.resumen(db),
+    'documentos:listar': (filtro) => documentos.listar(db, filtro),
+    // Totales en vivo para el editor: el cliente aporta el recargo de equivalencia.
+    'documentos:calcular': (datos) => documentos.calcularDocumento(datos, datos.cliente_id ? clientes.obtener(db, datos.cliente_id) : null),
+    'productos:listar': (filtro) => productos.listar(db, filtro),
+    'productos:obtener': (id) => productos.obtener(db, id),
+    'productos:guardar': (datos) => productos.guardar(db, datos),
+    'productos:borrar': (id) => productos.borrar(db, id),
+  };
+  for (const [canal, fn] of Object.entries(manejadores)) ipcMain.handle(canal, (_e, ...args) => fn(...args));
+}
+
+module.exports = { registrar };
