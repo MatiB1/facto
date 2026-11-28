@@ -8,7 +8,8 @@
     "start": "electron .",
     "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron test/run.js",
     "postinstall": "electron-builder install-app-deps",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "publicar": "node scripts/publicar.js"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
@@ -52,7 +53,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false,
