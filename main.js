@@ -130,6 +130,9 @@ function crearVentana() {
     },
   });
   ventana.setMenuBarVisibility(false);
+  // Cerrar la ventana principal cierra Facto: las ventanas ocultas (vista previa del diseño) impedirían 'window-all-closed'
+  // y dejarían el proceso vivo, sin ventana y con la instancia única bloqueada.
+  ventana.on('closed', () => { ventana = null; app.quit(); });
   ventana.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // FACTO_OCULTA=1: pruebas automáticas sin abrir ventana. --minimizada: arranque con Windows.
   ventana.once('ready-to-show', () => {
