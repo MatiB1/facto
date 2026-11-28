@@ -35,6 +35,8 @@ if (!app.requestSingleInstanceLock()) {
     const dirBackups = path.join(app.getPath('userData'), 'backups');
     const deps = {
       cifrado,
+      // Modelo del asistente: en la app instalada va en resources/ (extraResources).
+      dirModelos: app.isPackaged ? path.join(process.resourcesPath, 'modelos') : path.join(__dirname, 'modelos'),
       generarPdf: (id) => pdf.generarPdf(db, id),
       // Solo con la app instalada: en desarrollo registraría electron.exe en el inicio de Windows.
       dirBackups,

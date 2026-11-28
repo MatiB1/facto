@@ -16,6 +16,8 @@ const mail = require('./mail');
 const recurrentes = require('./recurrentes');
 const informes = require('./informes');
 const backup = require('./backup');
+const asistente = require('./asistente');
+const asistenteDatos = require('./asistente-datos');
 const fechas = require('./fechas');
 const { REGIMENES } = require('./regimenes');
 
@@ -23,6 +25,11 @@ const { REGIMENES } = require('./regimenes');
 // deps: { cifrado, generarPdf } (ver main.js); lo necesitan el correo y, más adelante, las recurrentes.
 function registrar(ipcMain, db, deps) {
   const ventana = () => BrowserWindow.getFocusedWindow() ?? undefined;
+  // El modelo se carga solo la primera vez que hace falta (ver 'asistente:sugerencias'); sin él, el asistente busca solo por palabras.
+  const indice = require('./asistente-indice.json');
+  const guia = asistente.crear({ indice });
+  let motor;
+  const buscador = () => (motor ??= asistente.cargarModelo(deps.dirModelos).then((embeber) => asistente.crear({ indice, embeber })));
   const manejadores = {
     'ping': () => 'pong',
     'config:obtener': () => config.obtener(db),
@@ -126,6 +133,17 @@ function registrar(ipcMain, db, deps) {
     'mail:reintentar': (id) => mail.reintentar(db, id, deps),
     'mail:historial': (documentoId) => mail.historial(db, documentoId),
     'inicio:resumen': () => inicio.resumen(db),
+    // opciones: { ruta?, id?, cliente_id?, numero?, pendiente? }. id = respuesta concreta (fichas), sin buscar; el resto, ver src/asistente-datos.js.
+    'asistente:preguntar': async (texto, pantalla, opciones) => {
+      const sitio = asistente.PANTALLAS.includes(pantalla) ? pantalla : null;
+      const op = asistenteDatos.validarOpciones(db, opciones);
+      const buscaTexto = typeof texto === 'string' && texto.trim() && !op.id; // una ficha pulsada no necesita el modelo
+      return asistenteDatos.preguntar(buscaTexto ? await buscador() : guia, db, texto, sitio, op, { deps });
+    },
+    'asistente:sugerencias': (pantalla) => {
+      buscador(); // carga el modelo en segundo plano: cuando el usuario escriba, ya estará listo
+      return guia.sugerencias(asistente.PANTALLAS.includes(pantalla) ? pantalla : null);
+    },
     'documentos:listar': (filtro) => documentos.listar(db, filtro),
     // Totales en vivo para el editor: el cliente aporta el recargo de equivalencia.
     'documentos:calcular': (datos) => documentos.calcularDocumento(datos, datos.cliente_id ? clientes.obtener(db, datos.cliente_id) : null),

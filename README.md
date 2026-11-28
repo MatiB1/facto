@@ -13,6 +13,9 @@ npm run dist       # genera dist/Facto Setup x.y.z.exe
 
 `FACTO_OCULTA=1 npm start` arranca sin mostrar la ventana (para pruebas automáticas con `--remote-debugging-port`).
 
+Asistente de ayuda (búsqueda semántica local): `node scripts/descargar-modelo.js` baja el modelo a `modelos/` (lo hace `npm install` y va dentro del instalador) y `node scripts/indexar-asistente.js` genera `src/asistente-indice.json`.
+Al tocar `src/conocimiento.js` hay que reindexar (un test falla si el índice no está al día). `npm run evaluar-asistente` mide la calidad con `test/fixtures/asistente-evaluacion.json`; `npm run evaluar-asistente -- --datos` añade las preguntas sobre los datos del usuario (`test/fixtures/asistente-datos.json`, con una BD temporal).
+
 Los datos viven en `%APPDATA%\facto\facto.db`; las copias automáticas, en `%APPDATA%\facto\backups\`.
 Desinstalar Facto **no** borra esa carpeta: reinstalar conserva los datos.
 

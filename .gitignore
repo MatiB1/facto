@@ -25,3 +25,6 @@ desktop.ini
 graphify-out/cache/
 graphify-out/manifest.json
 graphify-out/.graphify_*
+
+# Modelo de embeddings del asistente (se descarga con scripts/descargar-modelo.js)
+modelos/

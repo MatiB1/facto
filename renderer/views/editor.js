@@ -7,8 +7,8 @@ const FORMAS_PAGO = ['', 'Transferencia', 'Efectivo', 'Tarjeta', 'Bizum', 'Domic
 const IRPF = [0, 1, 7, 15, 19].map((n) => [n, `${n} %`]);
 const IVA = [21, 10, 4].map((n) => [n, `${n} %`]);
 const RECTIFICATIVAS = [
-  ['R1', 'Error fundado en derecho (R1)', 'Errores en datos legales: NIF, tipo de IVA aplicado, régimen…'],
-  ['R4', 'Corrección general (R4)', 'Errores en importes, conceptos, descuentos o devoluciones.'],
+  ['R1', 'Error fundado en derecho (R1)', 'Errores en datos legales (NIF, tipo de IVA, régimen…), devoluciones, descuentos posteriores u operaciones anuladas.'],
+  ['R4', 'Corrección general (R4)', 'Otros errores: importes o conceptos mal puestos.'],
 ];
 const NOMBRES = { factura: 'Factura', rectificativa: 'Factura rectificativa', presupuesto: 'Presupuesto', proforma: 'Proforma', albaran: 'Albarán' };
 const MASCULINO = { presupuesto: true, albaran: true };

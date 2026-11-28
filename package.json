@@ -7,8 +7,9 @@
   "scripts": {
     "start": "electron .",
     "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron test/run.js",
-    "postinstall": "electron-builder install-app-deps",
+    "postinstall": "electron-builder install-app-deps && node scripts/descargar-modelo.js",
     "dist": "electron-builder",
+    "evaluar-asistente": "cross-env ELECTRON_RUN_AS_NODE=1 electron scripts/evaluar-asistente.js",
     "publicar": "node scripts/publicar.js"
   },
   "devDependencies": {
@@ -17,6 +18,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "@huggingface/transformers": "4.3.2",
     "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
@@ -37,7 +39,21 @@
       "src/**/*",
       "renderer/**/*",
       "templates/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler,dxil}.dll"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/bin/**",
+      "node_modules/@img/**"
+    ],
+    "extraResources": [
+      {
+        "from": "modelos",
+        "to": "modelos"
+      }
     ],
     "win": {
       "icon": "renderer/icono.png",

@@ -12,6 +12,7 @@ const DOMINIOS = {
   documentos: ['nuevo', 'obtener', 'guardar', 'borrar', 'emitir', 'duplicar', 'listar', 'calcular', 'verPdf', 'guardarPdf', 'rectificar', 'convertir', 'facturarAlbaranes', 'estadoPresupuesto'],
   cobros: ['resumen', 'listar', 'registrar', 'marcarCobrada', 'borrar', 'pendientes'],
   inicio: ['resumen'],
+  asistente: ['preguntar', 'sugerencias'],
   backup: ['exportar', 'restaurar'],
   informes: ['libro', 'trimestral', 'exportarLibro'],
   recurrentes: ['listar', 'obtener', 'guardar', 'borrar', 'activar', 'generarAhora'],

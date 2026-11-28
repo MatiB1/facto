@@ -1,0 +1,541 @@
+{
+  "hoy": "2026-11-28",
+  "clientes": [
+    "Construcciones López SL",
+    "López Asesores SLP",
+    "María García Pérez",
+    "Talleres Martín",
+    "Bar El Puerto",
+    "Diseños Nórdicos SL"
+  ],
+  "nota": "Los clientes tienen id 1..6 en este orden. `entrada` es el id esperado de src/conocimiento.js (o una lista de ids válidos). Campos de slot: si falta, no se comprueba; null = no debe detectar nada; \"AMBIGUO\" = debe preguntar cuál; \"DESCONOCIDO\" = debe decir que no encuentra ese cliente. `tipo`: clientes|productos|facturas|presupuestos|albaranes|proformas|recurrentes.",
+  "casos": [
+    {
+      "pregunta": "cuanto me debe construcciones lopez",
+      "entrada": "quien-me-debe",
+      "cliente": "Construcciones López SL"
+    },
+    {
+      "pregunta": "lopez asesores me ha pagado todo?",
+      "entrada": "quien-me-debe",
+      "cliente": "López Asesores SLP"
+    },
+    {
+      "pregunta": "cuanto me debe lopez",
+      "entrada": "quien-me-debe",
+      "cliente": "AMBIGUO"
+    },
+    {
+      "pregunta": "que me debe maria garcia",
+      "entrada": "quien-me-debe",
+      "cliente": "María García Pérez"
+    },
+    {
+      "pregunta": "cuanto me debe pepe ruiz",
+      "entrada": "quien-me-debe",
+      "cliente": "DESCONOCIDO"
+    },
+    {
+      "pregunta": "talleres martin tiene algo pendiente",
+      "entrada": [
+        "quien-me-debe",
+        "facturas-vencidas"
+      ],
+      "cliente": "Talleres Martín"
+    },
+    {
+      "pregunta": "cuanto dinero me deben en total",
+      "entrada": "quien-me-debe",
+      "cliente": null
+    },
+    {
+      "pregunta": "que facturas tengo vencidas",
+      "entrada": "facturas-vencidas",
+      "cliente": null
+    },
+    {
+      "pregunta": "el bar el puerto tiene facturas vencidas?",
+      "entrada": "facturas-vencidas",
+      "cliente": "Bar El Puerto"
+    },
+    {
+      "pregunta": "quien no me ha pagado a tiempo",
+      "entrada": "facturas-vencidas"
+    },
+    {
+      "pregunta": "que facturas vencen esta semana",
+      "entrada": "vencen-pronto",
+      "periodo": {
+        "desde": "2026-11-23",
+        "hasta": "2026-11-29"
+      }
+    },
+    {
+      "pregunta": "que cobros me entran este mes",
+      "entrada": "vencen-pronto",
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "proximos vencimientos",
+      "entrada": "vencen-pronto",
+      "periodo": null
+    },
+    {
+      "pregunta": "cuanto he facturado este mes",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "cuanto facture el mes pasado",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-10-01",
+        "hasta": "2026-10-31"
+      }
+    },
+    {
+      "pregunta": "facturacion del trimestre pasado",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-07-01",
+        "hasta": "2026-09-30"
+      }
+    },
+    {
+      "pregunta": "cuanto he facturado en marzo",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-03-01",
+        "hasta": "2026-03-31"
+      }
+    },
+    {
+      "pregunta": "cuanto facture en diciembre",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2025-12-01",
+        "hasta": "2025-12-31"
+      }
+    },
+    {
+      "pregunta": "cuanto facture en marzo de 2025",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2025-03-01",
+        "hasta": "2025-03-31"
+      }
+    },
+    {
+      "pregunta": "facturacion del año pasado",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2025-01-01",
+        "hasta": "2025-12-31"
+      }
+    },
+    {
+      "pregunta": "cuanto facture en 2025",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2025-01-01",
+        "hasta": "2025-12-31"
+      }
+    },
+    {
+      "pregunta": "cuanto le he facturado a talleres martin este año",
+      "entrada": [
+        "facturado",
+        "documentos-cliente"
+      ],
+      "cliente": "Talleres Martín",
+      "periodo": {
+        "desde": "2026-01-01",
+        "hasta": "2026-12-31"
+      }
+    },
+    {
+      "pregunta": "cuantas facturas he hecho este mes",
+      "entrada": [
+        "facturado",
+        "siguiente-numero"
+      ],
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "facturado en el primer trimestre",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-01-01",
+        "hasta": "2026-03-31"
+      }
+    },
+    {
+      "pregunta": "facturacion del segundo trimestre de 2025",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2025-04-01",
+        "hasta": "2025-06-30"
+      }
+    },
+    {
+      "pregunta": "cuanto llevo facturado desde enero",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-01-01",
+        "hasta": "2026-11-28"
+      }
+    },
+    {
+      "pregunta": "cuanto he facturado en los ultimos 30 dias",
+      "entrada": "facturado",
+      "periodo": {
+        "desde": "2026-10-30",
+        "hasta": "2026-11-28"
+      }
+    },
+    {
+      "pregunta": "cuanto he cobrado este mes",
+      "entrada": "cobrado",
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "cuanto dinero me entro la semana pasada",
+      "entrada": "cobrado",
+      "periodo": {
+        "desde": "2026-11-16",
+        "hasta": "2026-11-22"
+      }
+    },
+    {
+      "pregunta": "cuanto me ha pagado diseños nordicos este año",
+      "entrada": "cobrado",
+      "cliente": "Diseños Nórdicos SL",
+      "periodo": {
+        "desde": "2026-01-01",
+        "hasta": "2026-12-31"
+      }
+    },
+    {
+      "pregunta": "cobros de hoy",
+      "entrada": "cobrado",
+      "periodo": {
+        "desde": "2026-11-28",
+        "hasta": "2026-11-28"
+      }
+    },
+    {
+      "pregunta": "cuanto iva tengo que pagar este trimestre",
+      "entrada": "resumen-trimestral",
+      "periodo": {
+        "desde": "2026-10-01",
+        "hasta": "2026-12-31"
+      }
+    },
+    {
+      "pregunta": "iva del tercer trimestre",
+      "entrada": "resumen-trimestral",
+      "periodo": {
+        "desde": "2026-07-01",
+        "hasta": "2026-09-30"
+      }
+    },
+    {
+      "pregunta": "cuanto iva cobre en el 1T",
+      "entrada": "resumen-trimestral",
+      "periodo": {
+        "desde": "2026-01-01",
+        "hasta": "2026-03-31"
+      }
+    },
+    {
+      "pregunta": "datos para el 303 del trimestre pasado",
+      "entrada": "resumen-trimestral",
+      "periodo": {
+        "desde": "2026-07-01",
+        "hasta": "2026-09-30"
+      }
+    },
+    {
+      "pregunta": "quien es mi mejor cliente",
+      "entrada": "mejores-clientes"
+    },
+    {
+      "pregunta": "a quien le facture mas el año pasado",
+      "entrada": "mejores-clientes",
+      "periodo": {
+        "desde": "2025-01-01",
+        "hasta": "2025-12-31"
+      }
+    },
+    {
+      "pregunta": "que cliente me debe mas dinero",
+      "entrada": "mayores-deudores"
+    },
+    {
+      "pregunta": "esta pagada la F2026-0007",
+      "entrada": [
+        "estado-documento",
+        "ver-cobros-factura"
+      ],
+      "numero": "F2026-0007"
+    },
+    {
+      "pregunta": "estado de la factura f2026-12",
+      "entrada": [
+        "estado-documento",
+        "ver-cobros-factura"
+      ],
+      "numero": "F2026-0012"
+    },
+    {
+      "pregunta": "se envio el presupuesto P2026-0003?",
+      "entrada": [
+        "estado-documento",
+        "historial-envios"
+      ],
+      "numero": "P2026-0003"
+    },
+    {
+      "pregunta": "a quien le hice el albaran A2026-0004",
+      "entrada": "estado-documento",
+      "numero": "A2026-0004"
+    },
+    {
+      "pregunta": "esta pagada esta factura",
+      "ruta": "#/facturas/12",
+      "entrada": [
+        "estado-documento",
+        "ver-cobros-factura"
+      ],
+      "documento_id": 12
+    },
+    {
+      "pregunta": "cual fue mi ultima factura",
+      "entrada": "ultima-factura",
+      "cliente": null
+    },
+    {
+      "pregunta": "cuando le hice la ultima factura a bar el puerto",
+      "entrada": "ultima-factura",
+      "cliente": "Bar El Puerto"
+    },
+    {
+      "pregunta": "que numero tendra la siguiente factura",
+      "entrada": "siguiente-numero"
+    },
+    {
+      "pregunta": "por que numero de factura voy",
+      "entrada": "siguiente-numero"
+    },
+    {
+      "pregunta": "que presupuestos estan sin contestar",
+      "entrada": "presupuestos-pendientes"
+    },
+    {
+      "pregunta": "maria garcia tiene presupuestos pendientes?",
+      "entrada": "presupuestos-pendientes",
+      "cliente": "María García Pérez"
+    },
+    {
+      "pregunta": "que albaranes me quedan por facturar",
+      "entrada": "albaranes-pendientes",
+      "cliente": null
+    },
+    {
+      "pregunta": "albaranes sin facturar de construcciones lopez",
+      "entrada": "albaranes-pendientes",
+      "cliente": "Construcciones López SL"
+    },
+    {
+      "pregunta": "tengo borradores sin terminar",
+      "entrada": [
+        "continuar-borrador",
+        "borradores-revisar"
+      ]
+    },
+    {
+      "pregunta": "cuando se genera la proxima factura automatica",
+      "entrada": "proximas-recurrentes"
+    },
+    {
+      "pregunta": "cuando le toca la cuota a talleres martin",
+      "entrada": "proximas-recurrentes",
+      "cliente": "Talleres Martín"
+    },
+    {
+      "pregunta": "hay algun email que no se haya enviado",
+      "entrada": "email-fallido"
+    },
+    {
+      "pregunta": "cual es el email de maria garcia",
+      "entrada": "ficha-cliente",
+      "cliente": "María García Pérez"
+    },
+    {
+      "pregunta": "que nif tiene lopez asesores",
+      "entrada": "ficha-cliente",
+      "cliente": "López Asesores SLP"
+    },
+    {
+      "pregunta": "telefono de bar el puerto",
+      "entrada": "ficha-cliente",
+      "cliente": "Bar El Puerto"
+    },
+    {
+      "pregunta": "dame los datos del cliente",
+      "entrada": "ficha-cliente",
+      "cliente": null
+    },
+    {
+      "pregunta": "cuanto me ha facturado este cliente en total",
+      "ruta": "#/clientes/3",
+      "entrada": [
+        "documentos-cliente",
+        "facturado"
+      ],
+      "cliente": "María García Pérez"
+    },
+    {
+      "pregunta": "resumen de diseños nordicos",
+      "entrada": "documentos-cliente",
+      "cliente": "Diseños Nórdicos SL"
+    },
+    {
+      "pregunta": "que es lo que mas vendo",
+      "entrada": "lo-mas-vendido"
+    },
+    {
+      "pregunta": "servicios mas facturados este trimestre",
+      "entrada": "lo-mas-vendido",
+      "periodo": {
+        "desde": "2026-10-01",
+        "hasta": "2026-12-31"
+      }
+    },
+    {
+      "pregunta": "cuando hice la ultima copia de seguridad",
+      "entrada": "ultima-copia"
+    },
+    {
+      "pregunta": "que iban tengo configurado",
+      "entrada": "mis-datos"
+    },
+    {
+      "pregunta": "que retencion tengo puesta por defecto",
+      "entrada": [
+        "mis-datos",
+        "valores-defecto"
+      ]
+    },
+    {
+      "pregunta": "como va el negocio este año",
+      "entrada": "resumen-negocio"
+    },
+    {
+      "pregunta": "estoy facturando mas que el año pasado?",
+      "entrada": [
+        "resumen-negocio",
+        "facturado"
+      ]
+    },
+    {
+      "pregunta": "como veo lo que me debe un cliente",
+      "entrada": [
+        "quien-me-debe",
+        "documentos-cliente"
+      ],
+      "cliente": null
+    },
+    {
+      "pregunta": "como hago una factura a talleres martin",
+      "entrada": "crear-factura",
+      "cliente": "Talleres Martín"
+    },
+    {
+      "pregunta": "como rectifico la F2026-0003",
+      "entrada": "rectificativa",
+      "numero": "F2026-0003"
+    },
+    {
+      "pregunta": "como anulo una factura de marzo",
+      "entrada": "anular-factura",
+      "periodo": {
+        "desde": "2026-03-01",
+        "hasta": "2026-03-31"
+      }
+    },
+    {
+      "pregunta": "que iva lleva un libro",
+      "entrada": "tipos-iva",
+      "cliente": null
+    },
+    {
+      "pregunta": "cuantos clientes tengo?",
+      "entrada": "cuantos-tengo",
+      "tipo": "clientes",
+      "cliente": null
+    },
+    {
+      "pregunta": "cuantos productos tengo dados de alta",
+      "entrada": "cuantos-tengo",
+      "tipo": "productos"
+    },
+    {
+      "pregunta": "cuantas facturas tengo este mes",
+      "entrada": [
+        "cuantos-tengo",
+        "facturado"
+      ],
+      "tipo": "facturas",
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "cuantos presupuestos he hecho este año",
+      "entrada": "cuantos-tengo",
+      "tipo": "presupuestos",
+      "periodo": {
+        "desde": "2026-01-01",
+        "hasta": "2026-12-31"
+      }
+    },
+    {
+      "pregunta": "cuantos clientes tengo por facturar este mes",
+      "entrada": "pendiente-de-facturar",
+      "cliente": null,
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "a quien tengo que facturar este mes",
+      "entrada": "pendiente-de-facturar",
+      "periodo": {
+        "desde": "2026-11-01",
+        "hasta": "2026-11-30"
+      }
+    },
+    {
+      "pregunta": "que me queda por facturar",
+      "entrada": [
+        "pendiente-de-facturar",
+        "albaranes-pendientes"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import { vistas } from './views/index.js';
-import { el, icono } from './ui.js';
+import { el, icono, cargarEn } from './ui.js';
 import { botonAyuda } from './ayuda.js';
+import { montarAsistente } from './asistente.js';
 
 const SECCIONES = [
   ['inicio', 'Inicio', 'inicio'],
@@ -39,10 +40,16 @@ menu.append(el('div', { className: 'zoom', role: 'group', 'aria-label': 'Tamaño
   el('button', { type: 'button', 'data-tamano': 'pequeno', 'aria-label': 'Aumentar tamaño', onclick: () => aplicarZoom(0.1) }, 'A+')));
 aplicarZoom();
 
-async function navegar() {
+// Al arrancar no hay hash: se corrige a #/inicio (con split, '' no activa el valor por defecto).
+// La primera lectura de config puede tardar: cargarEn pone «Cargando…» pasados 300 ms.
+function navegar() {
   const [ruta, query = ''] = location.hash.replace(/^#\//, '').split('?');
-  const [seccion = 'inicio', ...resto] = ruta.split('/');
-  const { emisor } = await window.api.config.obtener();
+  const [seccion, ...resto] = ruta.split('/');
+  if (!seccion) { location.replace('#/inicio'); return; }
+  return cargarEn(contenido, () => window.api.config.obtener(), ({ emisor }) => mostrar(emisor, seccion, resto, query));
+}
+
+async function mostrar(emisor, seccion, resto, query) {
   if (!emisor && seccion !== 'asistente') { location.hash = '#/asistente'; return; }
   menu.hidden = !emisor;
   const titulo = SECCIONES.find(([id]) => id === seccion)?.[1] ?? vistas[seccion]?.titulo;
@@ -61,4 +68,5 @@ async function navegar() {
 }
 
 window.addEventListener('hashchange', navegar);
+montarAsistente();
 navegar();

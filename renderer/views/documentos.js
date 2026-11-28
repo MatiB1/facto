@@ -35,9 +35,9 @@ async function listado(contenedor, def, query) {
   const facturarSeleccion = esAlbaran && boton('Facturar seleccionados', { disabled: true, onclick: () => facturar([...seleccion]) }, 'factura');
   accionesCabecera(contenedor).append(...[facturarSeleccion].filter(Boolean), boton(def.nuevo, { href: `#/${def.ruta}/nuevo`, 'data-variante': 'principal' }, 'mas'));
   const form = filtros([
-    campoBuscador('Buscar', 'texto', 'Número o cliente'), campo('Desde', 'desde', { type: 'date' }), campo('Hasta', 'hasta', { type: 'date' }),
+    campoBuscador('Buscar', 'texto', 'Número o cliente'), campo('Desde', 'desde', { type: 'date', value: query?.get('desde') ?? '' }), campo('Hasta', 'hasta', { type: 'date', value: query?.get('hasta') ?? '' }),
     campoSelect('Cliente', 'cliente_id', [['', 'Todos los clientes'], ...clientes.map((c) => [c.id, c.nombre])], query?.get('cliente') ?? ''),
-    campoSelect('Estado', 'estado', esFactura ? ESTADOS_FACTURA : esAlbaran ? ESTADOS_ALBARAN : ESTADOS, '')], () => recargar());
+    campoSelect('Estado', 'estado', esFactura ? ESTADOS_FACTURA : esAlbaran ? ESTADOS_ALBARAN : ESTADOS, query?.get('estado') ?? '')], () => recargar());
   // «Estado» mezcla el estado del documento y el de cobro: el backend los recibe por separado.
   const leerFiltro = () => {
     const { estado: e, ...resto } = Object.fromEntries([...new FormData(form)].filter(([, v]) => v));
