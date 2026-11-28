@@ -1,5 +1,6 @@
 import { el, campo, campoArea, campoSelect, campoSegmentos, campoOpciones, casilla, ancho, boton, confirmar, icono, intentar, notificar, tabla } from '../ui.js';
 import { formularioEmisor } from './emisor.js';
+import { seccionDiseno } from './diseno.js';
 
 const TIPOS = [['factura', 'Facturas'], ['rectificativa', 'Rectificativas'], ['presupuesto', 'Presupuestos'], ['proforma', 'Proformas'], ['albaran', 'Albaranes']];
 const guardar = (texto = 'Guardar cambios') => el('div', { className: 'barra-acciones' }, el('button', { type: 'submit', 'data-variante': 'principal' }, texto));
@@ -120,22 +121,25 @@ function seccionCopias() {
 export default {
   async render(contenedor, _partes, params) {
     const config = await window.api.config.obtener();
-    const emisor = formularioEmisor(config, () => notificar('Cambios del emisor guardados.'));
-    const secciones = [seccion('emisor', 'Emisor', emisor), await seccionSeries(), await seccionCorreo(config), seccionVerifactu(config), seccionSistema(config), seccionCopias()];
-    // Pestañas = anclas dentro de la página (el hash lo usa el enrutador, así que se desplaza con JS).
-    const marcar = (i) => {
-      secciones[i].scrollIntoView();
+    const diseno = seccionDiseno(config);
+    const emisor = formularioEmisor(config, async () => {
+      notificar('Cambios del emisor guardados.');
+      diseno.alCambiarEmisor((await window.api.config.obtener()).emisor); // el logo puede haber cambiado
+    });
+    const secciones = [seccion('emisor', 'Emisor', emisor), diseno, await seccionSeries(), await seccionCorreo(config), seccionVerifactu(config), seccionSistema(config), seccionCopias()];
+    // Pestañas: solo se ve la sección elegida. La URL lleva ?seccion=<id> (replaceState no dispara el enrutador):
+    // así los botones del asistente abren una pestaña concreta y recargar mantiene la pestaña.
+    const mostrar = (i) => {
+      secciones.forEach((s, j) => { s.hidden = j !== i; });
       for (const a of enlaces) a.removeAttribute('aria-current');
-      enlaces[i].setAttribute('aria-current', 'true');
+      enlaces[i].setAttribute('aria-current', 'page');
+      history.replaceState(null, '', `#/configuracion?seccion=${secciones[i].id}`);
     };
-    const enlaces = secciones.map((s, i) => el('a', { href: `#${s.id}`, onclick: (ev) => {
+    const enlaces = secciones.map((s, i) => el('a', { href: `#/configuracion?seccion=${s.id}`, 'aria-controls': s.id, onclick: (ev) => {
       ev.preventDefault();
-      marcar(i);
-    } }, s.querySelector('h2').textContent.replace('Series de numeración', 'Series')));
-    enlaces[0].setAttribute('aria-current', 'true');
-    contenedor.append(el('nav', { className: 'pestanas', 'aria-label': 'Secciones' }, enlaces), ...secciones.flatMap((s, i) => (i ? [el('hr'), s] : [s])));
-    // ?seccion=<id> (lo usan los botones del asistente): se desplaza a esa sección y la marca en las pestañas.
-    const pedida = secciones.findIndex((s) => s.id === params?.get('seccion'));
-    if (pedida > 0) marcar(pedida);
+      mostrar(i);
+    } }, s.querySelector('h2').textContent.replace('Series de numeración', 'Series').replace('Diseño de los documentos', 'Diseño')));
+    contenedor.append(el('nav', { className: 'pestanas', 'aria-label': 'Secciones' }, enlaces), ...secciones);
+    mostrar(Math.max(0, secciones.findIndex((s) => s.id === params?.get('seccion'))));
   },
 };

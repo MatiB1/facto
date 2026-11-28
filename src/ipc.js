@@ -30,6 +30,12 @@ function registrar(ipcMain, db, deps) {
   const guia = asistente.crear({ indice });
   let motor;
   const buscador = () => (motor ??= asistente.cargarModelo(deps.dirModelos).then((embeber) => asistente.crear({ indice, embeber })));
+  const abrirPdf = async (nombre, buffer) => {
+    const archivo = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'facto-')), nombre);
+    fs.writeFileSync(archivo, buffer);
+    const error = await shell.openPath(archivo);
+    if (error) throw new Error(`No se pudo abrir el PDF: ${error}`);
+  };
   const manejadores = {
     'ping': () => 'pong',
     'config:obtener': () => config.obtener(db),
@@ -40,6 +46,9 @@ function registrar(ipcMain, db, deps) {
       if ('tema' in cambios) deps.aplicarTema(cambios.tema);
       return r;
     },
+    // Vista previa del diseño: PNG (data URL) de una factura de ejemplo. El diseño se valida igual que al guardar.
+    'config:vistaPrevia': async (diseno) => (await pdf.capturarHtml(await pdf.htmlEjemplo(db, diseno))).toDataURL(),
+    'config:verEjemploPdf': async (diseno) => abrirPdf('Ejemplo de diseño.pdf', await pdf.imprimirHtml(await pdf.htmlEjemplo(db, diseno))),
     'backup:exportar': async () => {
       const r = await dialog.showSaveDialog(ventana(), { defaultPath: `facto-${fechas.hoy()}${backup.EXTENSION}`, filters: [{ name: 'Copia de Facto', extensions: ['facto-backup'] }] });
       if (r.canceled) return null;
@@ -102,13 +111,7 @@ function registrar(ipcMain, db, deps) {
     'documentos:borrar': (id) => documentos.borrar(db, id),
     'documentos:emitir': (id) => documentos.emitir(db, id),
     'documentos:duplicar': (id) => documentos.crearBorradorDesde(db, id),
-    'documentos:verPdf': async (id) => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'facto-'));
-      const archivo = path.join(dir, pdf.nombreArchivo(db, id));
-      fs.writeFileSync(archivo, await pdf.generarPdf(db, id));
-      const error = await shell.openPath(archivo);
-      if (error) throw new Error(`No se pudo abrir el PDF: ${error}`);
-    },
+    'documentos:verPdf': async (id) => abrirPdf(pdf.nombreArchivo(db, id), await pdf.generarPdf(db, id)),
     'documentos:guardarPdf': async (id) => {
       const r = await dialog.showSaveDialog(ventana(), { defaultPath: pdf.nombreArchivo(db, id), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
       if (r.canceled) return null;

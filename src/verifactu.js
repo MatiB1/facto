@@ -102,13 +102,15 @@ function urlQr({ nif, numserie, fecha, importe: imp }, entorno = 'pruebas') {
   return `${URL_QR[entorno]}?nif=${encodeURIComponent(nif)}&numserie=${encodeURIComponent(numserie)}&fecha=${fecha}&importe=${imp}`;
 }
 
+// Nivel M exigido por la AEAT; el tamaño físico (30-40 mm) lo fija el PDF.
+const qrDeUrl = (url) => QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 400 });
+
 // QR de un documento emitido como data URL PNG, listo para el PDF.
 async function qrDocumento(db, documentoId) {
   const r = db.prepare('SELECT id_emisor, num_serie, fecha_expedicion, importe_total FROM registros_facturacion WHERE documento_id = ?').get(documentoId);
   if (!r) return null;
   const url = urlQr({ nif: r.id_emisor, numserie: r.num_serie, fecha: r.fecha_expedicion, importe: r.importe_total }, config.ajuste(db, 'verifactu_entorno'));
-  // Nivel M exigido por la AEAT; el tamaño físico (30-40 mm) lo fija el PDF.
-  return QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 400 });
+  return qrDeUrl(url);
 }
 
 const listar = (db) => db.prepare(`SELECT id, documento_id, id_emisor, num_serie, fecha_expedicion, tipo_factura, cuota_total, importe_total,
@@ -132,4 +134,4 @@ function verificarCadena(db) {
   return { ok: true, total: registros.length, roto: null };
 }
 
-module.exports = { registrarAlta, calcularHuella, cadenaHuella, importe, fechaHoraHuso, urlQr, qrDocumento, listar, verificarCadena, URL_QR };
+module.exports = { registrarAlta, calcularHuella, cadenaHuella, importe, fechaHoraHuso, urlQr, qrDeUrl, qrDocumento, listar, verificarCadena, URL_QR };

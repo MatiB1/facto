@@ -9,7 +9,7 @@ const { crear, normalizar, raices, hashConocimiento, PANTALLAS } = require('../s
 // Rutas que puede llevar un botón: secciones, fichas (#/<sección>/<id>), «nuevo» (con ?cliente=<id>), listados filtrados y configuración.
 const LISTADO = '(?:facturas|presupuestos|albaranes|proformas)';
 const FILTROS = '(?:cliente=\\d+|estado=[a-z]+|desde=\\d{4}-\\d{2}-\\d{2}|hasta=\\d{4}-\\d{2}-\\d{2})';
-const RUTAS = new RegExp(`^#/(?:(?:inicio|informes/libro|informes/trimestral|verifactu|cobros|productos|recurrentes|clientes/importar)|${LISTADO}(?:/nuevo(?:\\?cliente=\\d+)?|/\\d+|\\?${FILTROS}(?:&${FILTROS})*)?|(?:recurrentes|clientes)(?:/nuevo|/\\d+)?|configuracion(?:\\?seccion=(?:emisor|series|email|verifactu|sistema|copias))?)$`);
+const RUTAS = new RegExp(`^#/(?:(?:inicio|informes/libro|informes/trimestral|verifactu|cobros|productos|recurrentes|clientes/importar)|${LISTADO}(?:/nuevo(?:\\?cliente=\\d+)?|/\\d+|\\?${FILTROS}(?:&${FILTROS})*)?|(?:recurrentes|clientes)(?:/nuevo|/\\d+)?|configuracion(?:\\?seccion=(?:emisor|diseno|series|email|verifactu|sistema|copias))?)$`);
 const asistenteFuera = require('../src/asistente-fuera');
 const consultas = require('../src/consultas');
 

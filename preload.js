@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 // Única superficie hacia el renderer: lista cerrada de canales, nada de ipcRenderer en bruto.
 // Cada entrada debe tener su manejador en src/ipc.js.
 const DOMINIOS = {
-  config: ['obtener', 'guardar', 'guardarAjustes'],
+  config: ['obtener', 'guardar', 'guardarAjustes', 'vistaPrevia', 'verEjemploPdf'],
   verifactu: ['listar', 'verificar'],
   series: ['listar', 'crear'],
   clientes: ['listar', 'obtener', 'guardar', 'borrar', 'importar', 'plantilla'],

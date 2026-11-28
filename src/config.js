@@ -4,6 +4,8 @@ const IRPF = [0, 1, 7, 15, 19];
 const IVA = [21, 10, 4];
 const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const DEFECTOS = { irpf: 0, iva: 21, dias_vencimiento: 30 };
+const DISENO = { plantillas: ['clasica', 'moderna', 'minimalista', 'elegante'], fuentes: ['sans', 'serif', 'redondeada'], logos: ['pequeno', 'mediano', 'grande'] };
+const DISENO_DEFECTO = { plantilla: 'clasica', color: '#0b4fd6', fuente: 'sans', logo: 'mediano', pie: '' };
 
 function ibanValido(iban) {
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) return false;
@@ -50,6 +52,9 @@ function escribir(db, clave, valor) {
 
 // Ajustes sueltos clave/valor con su valor por defecto y validación. Cada fase añade los suyos aquí.
 const texto = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+const disenoValido = (v) => v !== null && typeof v === 'object' && Object.keys(v).sort().join() === Object.keys(DISENO_DEFECTO).sort().join()
+  && DISENO.plantillas.includes(v.plantilla) && DISENO.fuentes.includes(v.fuente) && DISENO.logos.includes(v.logo)
+  && /^#[0-9a-f]{6}$/i.test(v.color) && typeof v.pie === 'string' && v.pie.length <= 300 && (v.pie.match(/\n/g) ?? []).length <= 3;
 const AJUSTES = {
   email_asunto: { defecto: '{numero} de {emisor}', valido: (v) => texto(v, 200), error: 'El asunto del email es obligatorio (máximo 200 caracteres).' },
   email_cuerpo: {
@@ -60,6 +65,7 @@ const AJUSTES = {
   verifactu_entorno: { defecto: 'pruebas', valido: (v) => ['pruebas', 'produccion'].includes(v), error: 'El entorno de Verifactu debe ser "pruebas" o "produccion".' },
   // Valores de nativeTheme.themeSource de Electron.
   tema: { defecto: 'system', valido: (v) => ['system', 'light', 'dark'].includes(v), error: 'El tema debe ser claro, oscuro o el del sistema.' },
+  diseno_pdf: { defecto: DISENO_DEFECTO, valido: disenoValido, error: 'El diseño de los documentos no es válido (el pie admite 300 caracteres y 3 saltos de línea como máximo).' },
 };
 
 const ajuste = (db, clave) => leer(db, clave) ?? AJUSTES[clave].defecto;
@@ -87,4 +93,4 @@ function guardar(db, datos) {
   return obtener(db);
 }
 
-module.exports = { obtener, guardar, guardarAjustes, ajuste, leer, escribir, validar, ibanValido, IRPF, IVA, DEFECTOS };
+module.exports = { obtener, guardar, guardarAjustes, ajuste, leer, escribir, validar, ibanValido, IRPF, IVA, DEFECTOS, DISENO, DISENO_DEFECTO, disenoValido };

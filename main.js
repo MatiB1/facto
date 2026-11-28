@@ -57,6 +57,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', pdf.cerrarVista); // ventana oculta de las vistas previas del diseño
 
   // Copia automática al cerrar (como mucho una al día). Se espera a que termine y se vuelve a pedir el cierre.
   app.on('before-quit', (e) => {

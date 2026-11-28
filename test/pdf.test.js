@@ -97,3 +97,69 @@ test('nombre de archivo seguro para Windows', () => {
   assert.equal(pdf.nombreArchivo(db, f.id), 'F2026-0001 - A-B- -C--.pdf');
   assert.equal(pdf.nombreArchivo(db, borrador('2026-11-02').id), 'Borrador - Empresa SL.pdf');
 });
+
+const config = require('../src/config');
+const { DISENO, DISENO_DEFECTO } = config;
+const CAMPOS_OBLIGATORIOS = ['Factura', 'F2026-0001', '01/11/2026', 'Ana Pérez', 'NIF 12345678Z', 'Mayor 1', 'Empresa SL', 'NIF B12345674', 'Consultoría', '1.234,50 €',
+  'Base imponible', 'Cuota IVA', 'Retención IRPF (15 %)', 'Forma de pago: Transferencia', 'Vencimiento: 01/12/2026'];
+
+test('cada plantilla lleva los campos obligatorios y el QR antes de cualquier otro contenido', async () => {
+  const { db, borrador } = entorno();
+  const f = documentos.emitir(db, borrador('2026-11-01', { forma_pago: 'Transferencia', lineas: [{ descripcion: 'Consultoría', cantidad: 1, precio_unitario: 123450, tipo_iva: 21 }] }).id, HOY);
+  for (const plantilla of DISENO.plantillas) {
+    const html = await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, plantilla });
+    assert.ok(html.includes(`<body class="plantilla-${plantilla}">`));
+    const t = sinEtiquetas(html);
+    for (const e of CAMPOS_OBLIGATORIOS) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
+    assert.ok(sinEtiquetas(html.slice(html.indexOf('<body'))).trim().startsWith('QR tributario:'), `${plantilla}: el QR debe ir primero`);
+    assert.match(html, /\.qr img \{ width: 35mm; height: 35mm;/);
+    assert.ok(!html.includes('{{'));
+  }
+});
+
+test('el diseño guardado se aplica a los PDF y uno no válido se rechaza', async () => {
+  const { db, emitir } = entorno();
+  const f = emitir('2026-11-01');
+  assert.ok((await pdf.construirHtml(db, f.id)).includes('plantilla-clasica'));
+  config.guardarAjustes(db, { diseno_pdf: { ...DISENO_DEFECTO, plantilla: 'elegante', color: '#7a1f3d', fuente: 'serif', logo: 'grande' } });
+  const html = await pdf.construirHtml(db, f.id);
+  assert.ok(html.includes('plantilla-elegante') && html.includes('--acento: #7a1f3d') && html.includes('--alto-logo: 28mm') && html.includes('Georgia'));
+  const malos = [{ plantilla: 'otra' }, { fuente: 'comic' }, { logo: 'enorme' }, { color: 'red' }, { color: '#12345' }, { pie: 'x'.repeat(301) }, { pie: 'a\nb\nc\nd\ne' }, { pie: 7 }];
+  for (const m of malos) {
+    assert.throws(() => config.guardarAjustes(db, { diseno_pdf: { ...DISENO_DEFECTO, ...m } }), /diseño/);
+    await assert.rejects(pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, ...m }), /diseño/);
+  }
+  assert.throws(() => config.guardarAjustes(db, { diseno_pdf: { ...DISENO_DEFECTO, extra: 1 } }), /diseño/);
+  assert.throws(() => config.guardarAjustes(db, { diseno_pdf: null }), /diseño/);
+});
+
+test('contraste automático: texto sobre el acento y acento como texto legibles (≥ 4,5:1)', () => {
+  for (const acento of ['#1a237e', '#e67e22', '#f2d94e', '#000000', '#ffffff']) {
+    assert.ok(pdf.contraste(acento, pdf.sobreAcento(acento)) >= 4.5, `sobre ${acento}`);
+    assert.ok(pdf.contraste(pdf.acentoTexto(acento), '#ffffff') >= 4.5, `texto ${acento}`);
+  }
+  assert.equal(pdf.sobreAcento('#1a237e'), '#ffffff');
+  assert.equal(pdf.sobreAcento('#f2d94e'), '#111111');
+  assert.equal(pdf.acentoTexto('#1a237e'), '#1a237e'); // ya legible: no se toca
+  assert.notEqual(pdf.acentoTexto('#f2d94e'), '#f2d94e');
+});
+
+test('el pie personalizado se escapa y respeta los saltos de línea', async () => {
+  const { db, emitir } = entorno();
+  const f = emitir('2026-11-01');
+  const html = await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, pie: '<script>alert(1)</script>\nGracias & hasta pronto' });
+  assert.ok(!html.includes('<script>alert') && html.includes('&lt;script&gt;alert(1)&lt;/script&gt;<br>Gracias &amp; hasta pronto'));
+  assert.ok(!(await pdf.construirHtml(db, f.id)).includes('pie-personal">'), 'sin pie, no hay bloque de pie');
+});
+
+test('el documento de ejemplo no escribe en la BD y usa los datos del emisor', async () => {
+  const { db } = entorno();
+  const antes = db.prepare('SELECT (SELECT COUNT(*) FROM documentos) d, (SELECT COUNT(*) FROM registros_facturacion) r').get();
+  for (const plantilla of DISENO.plantillas) {
+    const html = await pdf.htmlEjemplo(db, { ...DISENO_DEFECTO, plantilla });
+    const t = sinEtiquetas(html);
+    for (const e of ['Cliente de ejemplo, S.L.', 'Ana Pérez', 'Transferencia', 'IBAN:', 'Retención IRPF (15 %)', '10 %', '21 %']) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
+    assert.match(html, /<img src="data:image\/png;base64,[^"]+" alt="QR tributario">/);
+  }
+  assert.deepEqual(db.prepare('SELECT (SELECT COUNT(*) FROM documentos) d, (SELECT COUNT(*) FROM registros_facturacion) r').get(), antes);
+});

@@ -1707,6 +1707,18 @@ module.exports = [
     pantallas: ['configuracion'],
   },
   {
+    id: 'diseno-documentos',
+    titulo: 'Cambiar el diseño de las facturas',
+    preguntas: ['¿Cómo cambio el diseño de las facturas?', 'Quiero cambiar el color de mis facturas', 'Cambiar la plantilla del PDF', 'Poner un texto al pie de la factura', 'Cambiar la letra de los documentos', 'Hacer más grande el logo de la factura'],
+    respuesta: [
+      'En Configuración → Diseño eliges cómo se ven tus PDF (facturas, rectificativas, presupuestos, proformas y albaranes), con una vista previa que se actualiza al momento.',
+      'Puedes cambiar la plantilla (Clásica, Moderna, Minimalista o Elegante), el color, la tipografía, el tamaño del logo y un texto al pie, por ejemplo «Gracias por su confianza» o los datos del Registro Mercantil.',
+      'El diseño vale para todos los documentos, también los ya emitidos: solo cambia la presentación, no los datos ni los importes. «Restaurar el diseño original» vuelve al estilo clásico.',
+    ],
+    ir: [['Configuración → Diseño', '#/configuracion?seccion=diseno']],
+    pantallas: ['configuracion'],
+  },
+  {
     id: 'cambiar-contrasena-email',
     titulo: 'Cambiar la contraseña del correo',
     preguntas: ['He cambiado la contraseña de mi correo', 'Actualizar la contraseña del email', '¿Qué significa sin cambios en la contraseña?'],

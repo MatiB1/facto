@@ -5,45 +5,117 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <title>{{titulo}} {{numero}}</title>
 <style>
+  :root { {{{variables}}} }
   @page { size: A4; margin: 15mm; }
-  body { font-family: sans-serif; font-size: 10pt; }
+  body { margin: 0; font-family: var(--fuente); font-size: 10pt; color: #111; line-height: 1.3; }
+  @media screen { html { background: #fff; overflow: hidden; } body { margin: 15mm; } } /* vista previa: los mismos márgenes que @page */
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 3px 5px; text-align: left; vertical-align: top; }
-  th { border-bottom: 1px solid #000; }
   .num { text-align: right; white-space: nowrap; }
-  .qr { margin-bottom: 4mm; }
-  .qr img { width: 35mm; height: 35mm; display: block; }
-  .cabecera, .partes { display: flex; justify-content: space-between; gap: 10mm; margin-bottom: 6mm; }
-  .cabecera > div, .partes > div { flex: 1; }
-  .logo { max-height: 20mm; max-width: 50mm; }
   h1 { font-size: 16pt; margin: 0 0 2mm; }
-  .aviso { font-weight: bold; }
-  .doc-lines { margin-bottom: 4mm; }
-  .doc-lines td { border-bottom: 1px solid #ccc; }
+  .qr { margin-bottom: 3mm; background: #fff; }
+  .qr img { width: 35mm; height: 35mm; display: block; }
+  .logo { display: block; height: var(--alto-logo); width: auto; max-width: 80mm; object-fit: contain; object-position: left center; margin-bottom: 2mm; }
+  .logo-caja:empty { display: none; }
+  .aviso { font-weight: bold; margin-top: 1mm; }
+  .cabecera { display: flex; justify-content: space-between; gap: 10mm; margin-bottom: 6mm; }
+  .cabecera > div { flex: 1; }
+  .partes { display: flex; justify-content: space-between; gap: 10mm; margin-bottom: 5mm; }
+  .partes > div { flex: 1; }
+  .lineas { margin-bottom: 4mm; }
   .desglose { width: auto; margin-left: auto; margin-bottom: 3mm; }
   .totals { margin-left: auto; width: 70mm; }
   .totals div { display: flex; justify-content: space-between; padding: 1px 0; }
-  .totals .total { border-top: 1px solid #000; font-weight: bold; font-size: 12pt; margin-top: 2mm; padding-top: 2mm; }
+  .totals .total { font-weight: bold; font-size: 12pt; margin-top: 2mm; }
   .pie p { margin: 2mm 0; }
+  .pie-personal { margin-top: 5mm; padding-top: 3mm; font-size: 9pt; color: #444; }
+  tr, .partes, .totals, .desglose, .pie-personal { break-inside: avoid; }
+
+  /* ---- Clásica: filetes finos, cabecera de tabla subrayada y total en caja ---- */
+  .plantilla-clasica .cabecera { padding-bottom: 4mm; border-bottom: 1px solid #bbb; }
+  .plantilla-clasica .titulo { text-align: right; }
+  .plantilla-clasica h1 { font-size: 18pt; color: var(--acento-texto); }
+  .plantilla-clasica th { border-bottom: 2px solid var(--acento); }
+  .plantilla-clasica .lineas td { border-bottom: 1px solid #ddd; }
+  .plantilla-clasica .totals .total { border: 1.5px solid var(--acento); padding: 2mm 3mm; }
+  .plantilla-clasica .pie-personal { border-top: 1px solid #bbb; }
+
+  /* ---- Moderna: banda de acento, tabla rellena, total en bloque ---- */
+  .plantilla-moderna .cabecera { display: grid; grid-template-columns: 1fr; gap: 4mm; margin-bottom: 4mm; }
+  .plantilla-moderna .titulo { order: -1; background: var(--acento); color: var(--sobre-acento); padding: 4mm 6mm; display: grid; grid-template-columns: 1fr auto; column-gap: 8mm; align-items: end; }
+  .plantilla-moderna h1 { font-size: 20pt; margin: 0; }
+  .plantilla-moderna .numero { font-size: 11pt; }
+  .plantilla-moderna .fechas { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+  .plantilla-moderna .aviso { grid-column: 1 / -1; margin-top: 2mm; }
+  .plantilla-moderna .emisor { display: grid; grid-template-columns: auto 1fr; column-gap: 6mm; align-items: center; }
+  .plantilla-moderna .emisor-nombre { font-size: 12pt; }
+  .plantilla-moderna .partes > div { background: color-mix(in srgb, var(--acento) 7%, #fff); border-left: 1.2mm solid var(--acento); padding: 3mm 4mm; }
+  .plantilla-moderna .partes > div:empty { display: none; }
+  .plantilla-moderna .lineas th { background: var(--acento); color: var(--sobre-acento); padding: 5px 7px; }
+  .plantilla-moderna .lineas td { padding: 5px 7px; }
+  .plantilla-moderna .lineas tbody tr:nth-child(even) { background: color-mix(in srgb, var(--acento) 6%, #fff); }
+  .plantilla-moderna .desglose th { background: color-mix(in srgb, var(--acento) 14%, #fff); }
+  .plantilla-moderna .totals .total { background: var(--acento); color: var(--sobre-acento); padding: 3mm 4mm; font-size: 13pt; }
+
+  /* ---- Minimalista: aire, sin bordes, versalitas grises ---- */
+  .plantilla-minimalista { font-size: 9.5pt; color: #222; }
+  .plantilla-minimalista .cabecera { border-top: 0.5mm solid var(--acento); padding-top: 5mm; margin-bottom: 7mm; }
+  .plantilla-minimalista .titulo { text-align: right; }
+  .plantilla-minimalista h1 { font-size: 13pt; font-weight: normal; letter-spacing: 0.04em; margin-bottom: 3mm; }
+  .plantilla-minimalista .emisor-nombre { font-size: 10.5pt; }
+  .plantilla-minimalista .emisor-datos, .plantilla-minimalista .fechas { color: #555; }
+  .plantilla-minimalista .partes { margin-bottom: 6mm; }
+  .plantilla-minimalista th, .plantilla-minimalista .etiqueta { font-weight: normal; font-variant-caps: all-small-caps; letter-spacing: 0.08em; color: #777; font-size: 9pt; }
+  .plantilla-minimalista th { border-bottom: 1px solid #e3e3e3; padding-bottom: 2mm; }
+  .plantilla-minimalista td { padding: 2.4mm 5px; border-bottom: 1px solid #efefef; }
+  .plantilla-minimalista .desglose td { padding-top: 1.4mm; padding-bottom: 1.4mm; }
+  .plantilla-minimalista .lineas { margin-bottom: 5mm; }
+  .plantilla-minimalista .totals div { padding: 1.5px 0; color: #444; }
+  .plantilla-minimalista .totals .total { color: #111; align-items: baseline; margin-top: 3mm; }
+  .plantilla-minimalista .totals .total span:first-child { font-variant-caps: all-small-caps; letter-spacing: 0.08em; font-weight: normal; color: #777; }
+  .plantilla-minimalista .totals .total span:last-child { font-size: 17pt; color: var(--acento-texto); }
+  .plantilla-minimalista .pie { color: #555; margin-top: 6mm; }
+  .plantilla-minimalista .pie-personal { text-align: center; color: #777; }
+
+  /* ---- Elegante: serif, cabecera centrada, filetes dobles ---- */
+  .plantilla-elegante h1, .plantilla-elegante .emisor-nombre, .plantilla-elegante th, .plantilla-elegante .totals .total { font-family: Georgia, Cambria, "Times New Roman", serif; }
+  .plantilla-elegante .cabecera { display: block; text-align: center; margin-bottom: 4mm; }
+  .plantilla-elegante .logo { margin: 0 auto 2mm; object-position: center; }
+  .plantilla-elegante .emisor-nombre { font-size: 15pt; font-weight: normal; letter-spacing: 0.04em; }
+  .plantilla-elegante .emisor-datos { color: #444; font-size: 9.5pt; line-height: 1.35; margin-top: 0.5mm; }
+  .plantilla-elegante .partes { margin-bottom: 4mm; }
+  .plantilla-elegante .titulo { margin-top: 3mm; padding: 2mm 0; border-top: 4px double var(--acento); border-bottom: 4px double var(--acento); }
+  .plantilla-elegante h1 { font-size: 19pt; font-weight: normal; text-transform: uppercase; letter-spacing: 0.18em; margin-bottom: 1mm; color: var(--acento-texto); }
+  .plantilla-elegante .numero, .plantilla-elegante .fechas, .plantilla-elegante .fechas > div { display: inline-block; }
+  .plantilla-elegante .numero { margin-right: 6mm; }
+  .plantilla-elegante .fechas { color: #444; }
+  .plantilla-elegante .fechas > div + div { margin-left: 6mm; }
+  .plantilla-elegante th { font-weight: normal; font-style: italic; font-size: 10.5pt; border-top: 1px solid var(--acento); border-bottom: 1px solid var(--acento); padding: 5px; }
+  .plantilla-elegante .lineas td { border-bottom: 1px solid #e4e4e4; padding: 4px 5px; }
+  .plantilla-elegante .totals .total { font-size: 17pt; font-weight: normal; border-top: 4px double var(--acento); margin-top: 2mm; padding-top: 1.5mm; align-items: baseline; }
+  .plantilla-elegante .totals .total span:first-child { font-size: 12pt; font-style: italic; }
+  .plantilla-elegante .pie-personal { text-align: center; font-style: italic; border-top: 4px double var(--acento); }
 </style>
 </head>
-<body>
+<body class="plantilla-{{plantilla}}">
 {{{qr}}}
-<div class="cabecera">
-  <div>{{{logo}}}<strong>{{emisor_nombre}}</strong><br>NIF {{emisor_nif}}<br>{{{emisor_direccion}}}<br>{{{emisor_contacto}}}</div>
-  <div>
+<header class="cabecera">
+  <div class="emisor">
+    {{{logo}}}
+    <div class="emisor-texto"><strong class="emisor-nombre">{{emisor_nombre}}</strong><div class="emisor-datos">NIF {{emisor_nif}}<br>{{{emisor_direccion}}}<br>{{{emisor_contacto}}}</div></div>
+  </div>
+  <div class="titulo">
     <h1>{{titulo}}</h1>
-    <div>Nº <strong>{{numero}}</strong></div>
-    <div>Fecha de emisión: {{fecha_emision}}</div>
-    {{{fecha_operacion}}}
+    <div class="numero">Nº <strong>{{numero}}</strong></div>
+    <div class="fechas"><div>Fecha de emisión: {{fecha_emision}}</div>{{{fecha_operacion}}}</div>
     {{{aviso}}}
   </div>
-</div>
+</header>
 <div class="partes">
-  <div><strong>Cliente</strong><br>{{cliente_nombre}}<br>{{cliente_id}}<br>{{{cliente_direccion}}}</div>
-  <div>{{{rectificada}}}</div>
+  <div class="cliente"><strong class="etiqueta">Cliente</strong><br>{{cliente_nombre}}<br>{{cliente_id}}<br>{{{cliente_direccion}}}</div>
+  <div class="rectifica">{{{rectificada}}}</div>
 </div>
-<table class="doc-lines">
+<table class="lineas">
   <thead><tr><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">IVA</th><th class="num">Importe</th></tr></thead>
   <tbody>{{{lineas}}}</tbody>
 </table>
@@ -53,5 +125,6 @@
 </table>
 <div class="totals">{{{totales}}}</div>
 <div class="pie">{{{mencion}}}{{{pago}}}{{{notas}}}</div>
+{{{pie_personal}}}
 </body>
 </html>
