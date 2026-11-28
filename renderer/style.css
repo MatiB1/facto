@@ -163,7 +163,8 @@ a:hover{color:var(--color-principal-hover)}
 #contenido section > h2 + p{color:var(--color-texto-suave)}
 
 .cabecera-pagina{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--esp-4) var(--esp-5)}
-.cabecera-pagina > div:first-child{display:flex;flex-direction:column;gap:var(--esp-2);min-width:0}
+.cabecera-pagina > div:first-child{display:flex;flex-direction:column;gap:var(--esp-2);min-width:0;margin-right:auto}
+.cabecera-pagina > .boton-ayuda{align-self:flex-start;border-radius:var(--radio-pildora)} /* esquina superior derecha */
 .cabecera-pagina h1{display:flex;flex-wrap:wrap;align-items:center;gap:var(--esp-3) var(--esp-4)}
 .cabecera-pagina > div:first-child > p:not(.migas){font-size:var(--texto-grande);color:var(--color-texto-suave)}
 .migas a{display:inline-flex;align-items:center;gap:var(--esp-2);font-size:var(--texto-grande);font-weight:700;text-decoration:none}

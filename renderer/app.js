@@ -1,5 +1,6 @@
 import { vistas } from './views/index.js';
 import { el, icono } from './ui.js';
+import { botonAyuda } from './ayuda.js';
 
 const SECCIONES = [
   ['inicio', 'Inicio', 'inicio'],
@@ -54,7 +55,7 @@ async function navegar() {
     contenido.textContent = 'Sección no encontrada.';
     return;
   }
-  contenido.append(el('header', { className: 'cabecera-pagina' }, el('div', {}, el('h1', {}, titulo)), el('div', { className: 'barra-acciones' })));
+  contenido.append(el('header', { className: 'cabecera-pagina' }, el('div', {}, el('h1', {}, titulo)), el('div', { className: 'barra-acciones' }), botonAyuda(seccion, resto[0], titulo)));
   if (vistas[seccion]) await vistas[seccion].render(contenido, resto, new URLSearchParams(query));
   else contenido.append(el('p', {}, 'Sin contenido todavía.'));
 }
