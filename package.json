@@ -60,7 +60,8 @@
       "installerLanguages": [
         "es_ES"
       ],
-      "language": "3082"
+      "language": "3082",
+      "artifactName": "Facto-Setup-${version}.${ext}"
     },
     "publish": [
       {
