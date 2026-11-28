@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme } = require('electron');
 const path = require('node:path');
 const { abrir } = require('./src/db');
 const config = require('./src/config');
@@ -40,6 +40,7 @@ if (!app.requestSingleInstanceLock()) {
       generarPdf: (id) => pdf.generarPdf(db, id),
       // Solo con la app instalada: en desarrollo registraría electron.exe en el inicio de Windows.
       dirBackups,
+      instalarActualizacion,
       reiniciar: () => { copiaHecha = true; app.relaunch(); app.exit(0); },
       aplicarInicio: (abrir) => { if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: abrir, args: ['--minimizada'] }); },
       // El CSS sigue a prefers-color-scheme, que Electron hace obedecer a themeSource.
@@ -68,20 +69,46 @@ if (!app.requestSingleInstanceLock()) {
   });
 }
 
-// Solo con la app instalada. Descarga en segundo plano y pregunta antes de reiniciar; si se pospone, se instala al cerrar.
+// Solo con la app instalada. Descarga en segundo plano y avisa dentro de la app (renderer/actualizacion.js).
+// Si se pospone («Más tarde»), electron-updater la instala al cerrar (autoInstallOnAppQuit, ya en silencio y tras la copia de before-quit).
+let autoUpdater;
+let versionLista = null;
+let ultimoEstado = null; // se reenvía si el renderer termina de cargar después del evento
+
+// estado: { fase: 'descargando' | 'lista' | 'instalando', version, porcentaje? } o null para quitar el aviso.
+function avisarActualizacion(estado) {
+  ultimoEstado = estado;
+  if (!ventana || ventana.isDestroyed()) return;
+  ventana.webContents.send('actualizacion:estado', estado);
+  if (estado?.fase === 'descargando') ventana.setProgressBar(estado.porcentaje / 100);
+  else if (estado?.fase === 'instalando') ventana.setProgressBar(1, { mode: 'indeterminate' });
+  else ventana.setProgressBar(-1);
+}
+
+// La copia se hace ANTES de quitAndInstall: este lanza el instalador al instante y, si Facto tarda en cerrarse, el instalador lo mata.
+async function instalarActualizacion() {
+  if (!versionLista) return;
+  avisarActualizacion({ fase: 'instalando', version: versionLista });
+  versionLista = null;
+  await backup.copiaAutomatica(db, path.join(app.getPath('userData'), 'backups')).catch((err) => console.error('Copia automática:', err));
+  copiaHecha = true; // before-quit ya no repite la copia
+  // isSilent: sin asistente de instalación. isForceRunAfter: el instalador silencioso no reabre Facto si no se pide.
+  autoUpdater.quitAndInstall(true, true);
+}
+
 function buscarActualizacion() {
   if (!app.isPackaged) return;
-  const { autoUpdater } = require('electron-updater');
-  autoUpdater.on('error', (e) => console.error('Actualizaciones:', e));
+  ({ autoUpdater } = require('electron-updater'));
+  ventana.webContents.on('did-finish-load', () => ultimoEstado && ventana.webContents.send('actualizacion:estado', ultimoEstado));
+  autoUpdater.on('error', (e) => {
+    console.error('Actualizaciones:', e);
+    if (!versionLista) avisarActualizacion(null);
+  });
+  autoUpdater.on('update-available', (info) => avisarActualizacion({ fase: 'descargando', version: info.version, porcentaje: 0 }));
+  autoUpdater.on('download-progress', (p) => avisarActualizacion({ ...ultimoEstado, fase: 'descargando', porcentaje: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (info) => {
-    dialog.showMessageBox(ventana, {
-      type: 'info',
-      message: `Hay una nueva versión de Facto (${info.version})`,
-      detail: 'Ya está descargada. Se instalará al reiniciar.',
-      buttons: ['Reiniciar ahora', 'Más tarde'],
-      defaultId: 0,
-      cancelId: 1,
-    }).then(({ response }) => { if (response === 0) autoUpdater.quitAndInstall(); });
+    versionLista = info.version;
+    avisarActualizacion({ fase: 'lista', version: info.version });
   });
   autoUpdater.checkForUpdates().catch((e) => console.error('Actualizaciones:', e));
 }

@@ -2,6 +2,7 @@ import { vistas } from './views/index.js';
 import { el, icono, cargarEn } from './ui.js';
 import { botonAyuda } from './ayuda.js';
 import { montarAsistente } from './asistente.js';
+import { montarActualizacion } from './actualizacion.js';
 
 const SECCIONES = [
   ['inicio', 'Inicio', 'inicio'],
@@ -69,4 +70,5 @@ async function mostrar(emisor, seccion, resto, query) {
 
 window.addEventListener('hashchange', navegar);
 montarAsistente();
+montarActualizacion();
 navegar();

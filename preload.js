@@ -16,6 +16,7 @@ const DOMINIOS = {
   backup: ['exportar', 'restaurar'],
   informes: ['libro', 'trimestral', 'exportarLibro'],
   recurrentes: ['listar', 'obtener', 'guardar', 'borrar', 'activar', 'generarAhora'],
+  actualizacion: ['instalar'],
   mail: ['obtenerSmtp', 'guardarSmtp', 'enviarPrueba', 'preparar', 'enviar', 'reintentar', 'historial'],
 };
 
@@ -27,5 +28,12 @@ const api = { ping: () => invocar('ping'), poner_zoom: (f) => webFrame.setZoomFa
 for (const [dominio, metodos] of Object.entries(DOMINIOS)) {
   api[dominio] = Object.fromEntries(metodos.map((m) => [m, (...args) => invocar(`${dominio}:${m}`, ...args)]));
 }
+
+// Evento del proceso principal (estado de la actualización): se expone solo este canal, con su cancelador.
+api.actualizacion.alCambiar = (fn) => {
+  const alRecibir = (_e, estado) => fn(estado);
+  ipcRenderer.on('actualizacion:estado', alRecibir);
+  return () => ipcRenderer.removeListener('actualizacion:estado', alRecibir);
+};
 
 contextBridge.exposeInMainWorld('api', api);

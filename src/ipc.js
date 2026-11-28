@@ -125,6 +125,7 @@ function registrar(ipcMain, db, deps) {
     'cobros:marcarCobrada': (id, datos) => cobros.marcarCobrada(db, id, datos),
     'cobros:borrar': (id) => cobros.borrar(db, id),
     'cobros:pendientes': () => cobros.pendientes(db),
+    'actualizacion:instalar': () => deps.instalarActualizacion(),
     'mail:obtenerSmtp': () => mail.obtenerSmtp(db),
     'mail:guardarSmtp': (datos) => mail.guardarSmtp(db, datos, deps.cifrado),
     'mail:enviarPrueba': (destinatario) => mail.enviarPrueba(db, destinatario, deps),

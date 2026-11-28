@@ -1,8 +1,42 @@
 # Facto
 
-Facturación de escritorio para autónomos y pequeños negocios de península (IVA, no IGIC/IPSI). Windows. Especificación completa en [PLAN.md](trabajo/PLAN.md).
+Programa de facturación para autónomos y pequeños negocios de la península (con IVA). Funciona en tu ordenador con Windows, sin internet y sin cuotas.
+
+## Descargar
+
+[![Descargar Facto para Windows](https://img.shields.io/badge/Descargar-Facto_para_Windows-0b4fd6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/MatiB1/facto/releases/latest/download/Facto-Setup.exe)
+
+O con este enlace: **[Descargar Facto (última versión)](https://github.com/MatiB1/facto/releases/latest/download/Facto-Setup.exe)**
+
+Siempre descarga la versión más reciente. Funciona en Windows 10 y 11 de 64 bits.
+
+## Cómo instalarlo
+
+1. **Descarga el instalador** con el botón de arriba. Se guarda en tu carpeta de Descargas como `Facto-Setup.exe`.
+2. **Si el navegador avisa** de que el archivo «no se descarga habitualmente», es porque Facto es nuevo y aún no tiene firma digital. Puedes conservarlo con seguridad:
+   - **Edge:** pasa el ratón por la descarga, pulsa **⋯ → Conservar**, luego **Mostrar más → Conservar de todas formas**.
+   - **Chrome:** pulsa **Conservar** en el aviso de la descarga.
+3. **Abre el archivo descargado** (haz clic en él en la barra de descargas del navegador o en tu carpeta de Descargas).
+4. **Si aparece «Windows protegió su PC»** (pantalla azul): pulsa **Más información** y después **Ejecutar de todas formas**.
+5. **Sigue el instalador:**
+   - Si pregunta para quién instalarlo, elige **Solo para mí**: así no pide permisos de administrador.
+   - Deja la carpeta que propone y pulsa **Instalar**.
+   - Al terminar, deja marcada la casilla para abrir Facto y pulsa **Finalizar**.
+6. **La primera vez**, Facto te pide tus datos fiscales en cuatro pasos cortos. Después ya puedes hacer tu primera factura.
+
+Facto queda en el menú Inicio y en el escritorio.
+
+**Actualizaciones:** no tienes que volver a descargarlo. Facto avisa cuando hay una versión nueva y se actualiza solo.
+
+**Tus datos:** se guardan solo en tu ordenador. Desinstalar Facto no los borra, y si lo vuelves a instalar siguen ahí. Para pasarlos a otro ordenador, usa Configuración → Copias de seguridad.
+
+¿Dudas al usarlo? Dentro de Facto pulsa **Asistente** (o la tecla F1) y pregunta.
+
+---
 
 ## Desarrollo
+
+Especificación completa en [PLAN.md](trabajo/PLAN.md).
 
 ```
 npm install        # también compila las dependencias nativas para Electron

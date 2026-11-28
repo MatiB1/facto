@@ -565,6 +565,12 @@ dialog > div > ul,dialog > form > ul{padding-left:1.3em;display:flex;flex-direct
 .asistente fieldset{border:0;padding:0}
 /* Zonas de mensajes vacías de las vistas: sin esto cuentan como un hijo más del flex y añaden hueco. */
 #contenido > div:empty{display:none}
+/* Aviso de actualización (renderer/actualizacion.js): abajo a la izquierda, junto al menú; el .aviso aporta colores y bordes del tema claro y oscuro. */
+.actualizacion{position:fixed;z-index:190;left:calc(var(--ancho-menu) + var(--esp-5));bottom:var(--esp-5);flex-wrap:wrap;width:min(560px,calc(100vw - var(--ancho-menu) - 48px));box-shadow:var(--sombra-flotante)}
+body:has(> #menu[hidden]) .actualizacion{left:var(--esp-5)}
+.actualizacion > progress{flex:1 1 100%;order:3}
+.actualizacion > .barra-acciones{order:4;flex:1 1 100%}
+.actualizacion > .barra-acciones:empty{display:none}
 /* Panel del asistente de ayuda (renderer/asistente.js): fijo a la derecha, no modal. En ventanas anchas empuja el contenido; en estrechas se superpone. */
 :root{--ancho-asistente:460px} /* lo cambia el tirador del panel (renderer/asistente.js) */
 .asistente-ayuda{

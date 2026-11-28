@@ -1,5 +1,6 @@
 // Uso: npm run publicar [-- patch|minor|major]   (por defecto patch)
 // Requiere el árbol git limpio y `gh` autenticado (gh auth login).
+const fs = require('node:fs');
 const { execSync } = require('node:child_process');
 
 const tipo = process.argv[2] || 'patch';
@@ -22,5 +23,8 @@ const version = require('../package.json').version;
 run('npx electron-builder --publish never');
 run('git push --follow-tags');
 const f = `dist/Facto-Setup-${version}.exe`;
-run(`gh release create v${version} "${f}" "${f}.blockmap" dist/latest.yml --title ${version} --generate-notes`);
+// Copia con nombre fijo: el enlace del README (releases/latest/download/Facto-Setup.exe) baja siempre la última versión.
+// La versionada sigue siendo la que usa electron-updater (latest.yml).
+fs.copyFileSync(f, 'dist/Facto-Setup.exe');
+run(`gh release create v${version} "${f}" "${f}.blockmap" dist/latest.yml dist/Facto-Setup.exe --title ${version} --generate-notes`);
 console.log(`\nPublicada la versión ${version}.`);
