@@ -32,6 +32,7 @@
     "appId": "es.facto.app",
     "productName": "Facto",
     "copyright": "Facto",
+    "npmRebuild": false,
     "directories": {
       "output": "dist"
     },
