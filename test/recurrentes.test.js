@@ -143,6 +143,20 @@ test('editar conserva la próxima fecha salvo que cambie el calendario; validaci
   assert.equal(rec.listar(e.db).length, 0);
 });
 
+test('la plantilla guarda dirección de entrega y descuento por pronto pago, y los documentos generados los llevan', async () => {
+  const e = entorno();
+  const p = { irpf_pct: 0, direccion_entrega: '  Calle Sol 5, Sevilla ', descuento_pp_pct: 10, lineas: [{ descripcion: 'Servicio', cantidad: 1, precio_unitario: 10000, tipo_iva: 21 }] };
+  const r = rec.guardar(e.db, datos(e, { plantilla: p }));
+  assert.deepEqual([r.plantilla.direccion_entrega, r.plantilla.descuento_pp_pct], ['Calle Sol 5, Sevilla', 10]);
+  const doc = await rec.generarAhora(e.db, r.id, deps, { hoy: '2026-11-28' });
+  assert.deepEqual([doc.direccion_entrega, doc.descuento_pp_pct, doc.base], ['Calle Sol 5, Sevilla', 10, 9000]);
+  const sin = rec.guardar(e.db, datos(e));
+  assert.deepEqual([sin.plantilla.direccion_entrega, sin.plantilla.descuento_pp_pct], ['', 0]);
+  assert.throws(() => rec.guardar(e.db, datos(e, { plantilla: { ...p, descuento_pp_pct: 101 } })), /pronto pago/);
+  e.db.prepare('UPDATE recurrentes SET plantilla = ? WHERE id = ?').run(JSON.stringify({ lineas: p.lineas }), sin.id); // plantilla antigua, sin los campos nuevos
+  assert.equal((await rec.generarAhora(e.db, sin.id, deps, { hoy: '2026-11-28' })).descuento_pp_pct, 0);
+});
+
 test('inicio lista los borradores generados por recurrentes con su plantilla y cliente', async () => {
   const e = entorno();
   rec.guardar(e.db, datos(e, { fecha_inicio: '2026-11-05' }));

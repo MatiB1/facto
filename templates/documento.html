@@ -13,8 +13,6 @@
   th, td { padding: 3px 5px; text-align: left; vertical-align: top; }
   .num { text-align: right; white-space: nowrap; }
   h1 { font-size: 16pt; margin: 0 0 2mm; }
-  .qr { margin-bottom: 3mm; background: #fff; }
-  .qr img { width: 35mm; height: 35mm; display: block; }
   .logo { display: block; height: var(--alto-logo); width: auto; max-width: 80mm; object-fit: contain; object-position: left center; margin-bottom: 2mm; }
   .logo-caja:empty { display: none; }
   .aviso { font-weight: bold; margin-top: 1mm; }
@@ -29,7 +27,7 @@
   .totals .total { font-weight: bold; font-size: 12pt; margin-top: 2mm; }
   .pie p { margin: 2mm 0; }
   .pie-personal { margin-top: 5mm; padding-top: 3mm; font-size: 9pt; color: #444; }
-  tr, .partes, .totals, .desglose, .pie-personal { break-inside: avoid; }
+  tr, .partes, .totals, .desglose, .pie-personal, .t-totales { break-inside: avoid; }
 
   /* ---- Clásica: filetes finos, cabecera de tabla subrayada y total en caja ---- */
   .plantilla-clasica .cabecera { padding-bottom: 4mm; border-bottom: 1px solid #bbb; }
@@ -95,10 +93,45 @@
   .plantilla-elegante .totals .total { font-size: 17pt; font-weight: normal; border-top: 4px double var(--acento); margin-top: 2mm; padding-top: 1.5mm; align-items: baseline; }
   .plantilla-elegante .totals .total span:first-child { font-size: 12pt; font-style: italic; }
   .plantilla-elegante .pie-personal { text-align: center; font-style: italic; border-top: 4px double var(--acento); }
+
+  /* ---- Talonario: como el papel de la empresa (recuadros y filetes en el color de acento) ---- */
+  .plantilla-talonario { font-size: 9.5pt; }
+  .t-pagina { min-height: 255mm; display: flex; flex-direction: column; }
+  .t-cab { display: grid; grid-template-columns: 1fr 45mm 1fr; gap: 6mm; align-items: start; margin-bottom: 6mm; }
+  .t-emisor { line-height: 1.35; }
+  .t-logo .logo { margin: 0 auto; object-position: center; }
+  .t-atencion { font-size: 7.5pt; line-height: 1.2; border: 0.3mm solid var(--acento); padding: 1.5mm 2mm; }
+  .t-atencion strong { display: block; text-align: center; font-size: 9pt; color: var(--acento-texto); }
+  .t-fila { display: flex; justify-content: space-between; padding: 1mm 0; }
+  .t-titulo { text-transform: uppercase; }
+  .t-oper { font-size: 8.5pt; } .t-oper:empty, .t-rectifica:empty { display: none; }
+  .t-rectifica { margin-bottom: 2mm; }
+  .t-cliente { border: 0.35mm solid var(--acento); border-radius: 2mm; padding: 1mm 3mm; margin-bottom: 3mm; }
+  .t-c { display: grid; padding: 0.8mm 0; }
+  .t-c2 { grid-template-columns: 1fr auto; gap: 4mm; }
+  .t-c3 { grid-template-columns: 1fr 1fr 28mm; gap: 4mm; }
+  .t-c b { color: var(--acento-texto); font-weight: normal; }
+  .t-cuerpo { flex: 1; }
+  .t-lineas th { text-transform: uppercase; font-size: 9pt; color: var(--acento-texto); border-bottom: 0.4mm solid var(--acento); }
+  .t-lineas td { border-bottom: 0.2mm solid #ddd; }
+  .t-lineas .alb td { border-bottom: 0; }
+  .t-totales { width: 75mm; margin: 4mm 0; }
+  .t-totales.izq { margin-right: auto; }
+  .t-totales.der { margin-left: auto; }
+  .t-totales div { display: flex; justify-content: space-between; padding: 1mm 0; border-bottom: 0.2mm solid #ddd; }
+  .t-totales .total { font-weight: bold; font-size: 11pt; border-bottom: 0.4mm solid var(--acento); }
+  .t-rejilla { display: flex; gap: 3mm; margin: 2mm 0; font-size: min(8pt, calc(var(--fila) * 0.6)); }
+  .t-rejilla table { table-layout: fixed; width: 50%; }
+  .t-rejilla th, .t-rejilla td { height: var(--fila); padding: 0 1mm; vertical-align: middle; border: 0.2mm solid color-mix(in srgb, var(--acento) 55%, #fff); }
+  .t-rejilla th { font-size: 6.5pt; text-transform: uppercase; color: var(--acento-texto); }
+  .t-rejilla tr.fam td { background: color-mix(in srgb, var(--acento) 14%, #fff); color: var(--acento-texto); font-weight: bold; text-align: center; }
+  .t-rejilla tr.fam td:first-child { font-size: 6.5pt; text-transform: uppercase; }
+  .t-rejilla col.c1 { width: 17mm; } .t-rejilla col.c3 { width: 18mm; }
+  .t-pagina .pie { margin-top: 2mm; }
 </style>
 </head>
 <body class="plantilla-{{plantilla}}">
-{{{qr}}}
+<!--estandar-->
 <header class="cabecera">
   <div class="emisor">
     {{{logo}}}
@@ -112,7 +145,7 @@
   </div>
 </header>
 <div class="partes">
-  <div class="cliente"><strong class="etiqueta">Cliente</strong><br>{{cliente_nombre}}<br>{{cliente_id}}<br>{{{cliente_direccion}}}</div>
+  <div class="cliente"><strong class="etiqueta">Cliente</strong><br>{{cliente_nombre}}<br>{{cliente_id}}<br>{{{cliente_direccion}}}{{{cliente_entrega}}}</div>
   <div class="rectifica">{{{rectificada}}}</div>
 </div>
 <table class="lineas">
@@ -125,6 +158,29 @@
 </table>
 <div class="totals">{{{totales}}}</div>
 <div class="pie">{{{mencion}}}{{{pago}}}{{{notas}}}</div>
+<!--/estandar-->
+<!--talonario-->
+<div class="t-pagina">
+<header class="t-cab">
+  <div class="t-emisor"><strong>{{emisor_nombre}}</strong><br>NIF {{emisor_nif}}<br>{{{emisor_direccion}}}<br>{{{emisor_contacto_tal}}}</div>
+  <div class="t-logo">{{{logo}}}</div>
+  <div class="t-atencion"><strong>ATENCIÓN</strong>{{{aviso_texto}}}</div>
+</header>
+<div class="t-fila"><span>FECHA <strong>{{fecha_larga}}</strong></span><span class="t-titulo">{{titulo}} <strong>{{numero}}</strong></span></div>
+{{{aviso}}}
+<div class="t-oper">{{{fecha_operacion}}}</div>
+<div class="t-cliente">
+  <div class="t-c t-c2"><span><b>CLIENTE:</b> {{cliente_nombre}}</span><span>{{cliente_id}}</span></div>
+  <div class="t-c"><span><b>DOMICILIO:</b> {{{cliente_calle}}}</span></div>
+  <div class="t-c t-c3"><span><b>LOCALIDAD:</b> {{cliente_localidad}}</span><span><b>PROVINCIA:</b> {{cliente_provincia}}</span><span><b>CP:</b> {{cliente_cp}}</span></div>
+  <div class="t-c"><span><b>{{etiqueta_entrega}}:</b> {{{direccion_entrega}}}</span></div>
+</div>
+<div class="t-rectifica">{{{rectificada}}}</div>
+<div class="t-cuerpo">{{{cuerpo_tal}}}</div>
+{{{totales_tal}}}
+<div class="pie">{{{mencion}}}{{{pago}}}{{{notas}}}</div>
+</div>
+<!--/talonario-->
 {{{pie_personal}}}
 </body>
 </html>

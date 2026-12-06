@@ -10,7 +10,7 @@ const PREFIJO_PREGUNTA = 'query: ';
 const PREFIJO_TEXTO = 'passage: ';
 
 // Pantallas con las que se puede abrir el asistente: secciones de renderer/app.js más las rutas que no están en el menú.
-const PANTALLAS = ['inicio', 'facturas', 'presupuestos', 'albaranes', 'proformas', 'recurrentes', 'clientes', 'productos', 'cobros', 'informes', 'configuracion', 'verifactu', 'asistente'];
+const PANTALLAS = ['inicio', 'facturas', 'presupuestos', 'albaranes', 'proformas', 'recurrentes', 'clientes', 'productos', 'cobros', 'informes', 'configuracion', 'asistente'];
 const SUGERENCIAS_POR_DEFECTO = ['primeros-pasos', 'crear-factura', 'quien-me-debe', 'sobre-asistente'];
 
 // Calibrados con scripts/evaluar-asistente.js.

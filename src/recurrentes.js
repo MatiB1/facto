@@ -56,6 +56,7 @@ function validar(db, d) {
     plantilla: {
       regimen: d.plantilla?.regimen ?? 'general', apartado_exencion: d.plantilla?.apartado_exencion ?? null, irpf_pct: Number(d.plantilla?.irpf_pct ?? 0),
       forma_pago: d.plantilla?.forma_pago ?? '', notas: d.plantilla?.notas ?? '', lineas: d.plantilla?.lineas ?? [],
+      direccion_entrega: String(d.plantilla?.direccion_entrega ?? '').trim(), descuento_pp_pct: Number(d.plantilla?.descuento_pp_pct ?? 0), // el rango 0-100 lo valida calcular
     },
   };
   if (!r.nombre) throw new Error('El nombre es obligatorio.');
@@ -119,6 +120,7 @@ function generarUna(db, r, hoy) {
     const borrador = documentos.guardar(db, {
       tipo: 'factura', serie_id: r.serie_id, cliente_id: r.cliente_id, fecha_emision: hoy, fecha_vencimiento: fechas.sumarDias(hoy, dias),
       regimen: p.regimen, apartado_exencion: p.apartado_exencion, irpf_pct: p.irpf_pct, forma_pago: p.forma_pago, notas: sust(p.notas),
+      direccion_entrega: p.direccion_entrega ?? '', descuento_pp_pct: p.descuento_pp_pct ?? 0, // las plantillas guardadas antes no los tienen
       lineas: p.lineas.map((l) => ({ ...l, descripcion: sust(l.descripcion) })), recurrente_id: r.id,
     });
     const doc = r.modo === 'emitir' ? documentos.emitir(db, borrador.id, { hoy }) : borrador;

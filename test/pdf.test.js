@@ -8,7 +8,7 @@ const pdf = require('../src/pdf');
 const HOY = { hoy: '2030-01-01' };
 const sinEtiquetas = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-test('factura emitida: todos los campos obligatorios (art. 6 RD 1619/2012) y QR', async () => {
+test('factura emitida: todos los campos obligatorios (art. 6 RD 1619/2012), sin QR', async () => {
   const { db, borrador } = entorno();
   const f = documentos.emitir(db, borrador('2026-11-01', {
     fecha_operacion: '2026-10-28', forma_pago: 'Transferencia', notas: 'Gracias',
@@ -16,13 +16,12 @@ test('factura emitida: todos los campos obligatorios (art. 6 RD 1619/2012) y QR'
   }).id, HOY);
   const html = await pdf.construirHtml(db, f.id);
   const t = sinEtiquetas(html);
-  for (const esperado of ['Factura', 'F2026-0001', '01/11/2026', 'Fecha de operación: 28/10/2026', 'Ana Pérez', 'NIF 12345678Z', 'Mayor 1', '28001 Madrid (Madrid)',
-    'Empresa SL', 'NIF B12345674', 'Consultoría', '1,5', '1.234,50 €', '10 %', '21 %', '4 %', 'Base imponible', 'Cuota IVA', 'Retención IRPF (15 %)',
+  for (const esperado of ['Factura', 'F2026-0001', '1 NOVIEMBRE 2026', 'Fecha de operación: 28/10/2026', 'Ana Pérez', 'NIF 12345678Z', 'Mayor 1', '28001 Madrid (Madrid)',
+    'Empresa SL', 'NIF B12345674', 'Consultoría', '1,5', '1.234,50 €', '10 %', 'IVA 21 %', 'IVA 4 %', 'Base imponible', 'TOTAL A PAGAR', 'Retención IRPF (15 %)',
     'Forma de pago: Transferencia', 'Vencimiento: 01/12/2026', 'Gracias']) {
     assert.ok(t.includes(esperado), `falta "${esperado}" en el PDF`);
   }
-  assert.match(html, /<img src="data:image\/png;base64,[^"]+" alt="QR tributario">/);
-  assert.ok(html.indexOf('QR tributario:') < html.indexOf('class="cabecera"'), 'el QR va encima del contenido');
+  assert.ok(!html.includes('QR tributario') && !html.includes('<img src="data:image/png'), 'las facturas no llevan QR');
   assert.ok(!html.includes('{{'), 'no deben quedar marcadores sin sustituir');
 });
 
@@ -86,7 +85,8 @@ test('régimen exento: mención legal y apartado; recargo de equivalencia en el 
   assert.ok(sinEtiquetas(await pdf.construirHtml(db, e.id)).includes('Operación exenta de IVA según art. 20.Uno.22º de la Ley 37/1992'));
   const re = clientes.guardar(db, { nombre: 'Comercio', nif: '12345678Z', recargo_equivalencia: true });
   const f = documentos.emitir(db, borrador('2026-11-02', { cliente_id: re.id }).id, HOY);
-  const t = sinEtiquetas(await pdf.construirHtml(db, f.id));
+  assert.ok(sinEtiquetas(await pdf.construirHtml(db, f.id)).includes('Recargo de equivalencia (5,2 %) 5,20 €'));
+  const t = sinEtiquetas(await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, plantilla: 'clasica' }));
   assert.ok(t.includes('Rec. equiv.') && t.includes('5,2 % · 5,20 €') && t.includes('Recargo de equivalencia'));
 });
 
@@ -100,19 +100,18 @@ test('nombre de archivo seguro para Windows', () => {
 
 const config = require('../src/config');
 const { DISENO, DISENO_DEFECTO } = config;
-const CAMPOS_OBLIGATORIOS = ['Factura', 'F2026-0001', '01/11/2026', 'Ana Pérez', 'NIF 12345678Z', 'Mayor 1', 'Empresa SL', 'NIF B12345674', 'Consultoría', '1.234,50 €',
-  'Base imponible', 'Cuota IVA', 'Retención IRPF (15 %)', 'Forma de pago: Transferencia', 'Vencimiento: 01/12/2026'];
+const CAMPOS_OBLIGATORIOS = ['Factura', 'F2026-0001', 'Ana Pérez', 'NIF 12345678Z', 'Mayor 1', 'Empresa SL', 'NIF B12345674', 'Consultoría', '1.234,50 €',
+  'Base imponible', 'Retención IRPF (15 %)', 'Forma de pago: Transferencia', 'Vencimiento: 01/12/2026'];
 
-test('cada plantilla lleva los campos obligatorios y el QR antes de cualquier otro contenido', async () => {
+test('cada plantilla lleva los campos obligatorios y ningún QR', async () => {
   const { db, borrador } = entorno();
   const f = documentos.emitir(db, borrador('2026-11-01', { forma_pago: 'Transferencia', lineas: [{ descripcion: 'Consultoría', cantidad: 1, precio_unitario: 123450, tipo_iva: 21 }] }).id, HOY);
   for (const plantilla of DISENO.plantillas) {
     const html = await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, plantilla });
     assert.ok(html.includes(`<body class="plantilla-${plantilla}">`));
     const t = sinEtiquetas(html);
-    for (const e of CAMPOS_OBLIGATORIOS) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
-    assert.ok(sinEtiquetas(html.slice(html.indexOf('<body'))).trim().startsWith('QR tributario:'), `${plantilla}: el QR debe ir primero`);
-    assert.match(html, /\.qr img \{ width: 35mm; height: 35mm;/);
+    for (const e of [...CAMPOS_OBLIGATORIOS, plantilla === 'talonario' ? '1 NOVIEMBRE 2026' : '01/11/2026', plantilla === 'talonario' ? 'IVA 21 %' : 'Cuota IVA']) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
+    assert.ok(!html.includes('QR tributario') && !html.includes('.qr'), `${plantilla}: no debe haber QR`);
     assert.ok(!html.includes('{{'));
   }
 });
@@ -120,7 +119,7 @@ test('cada plantilla lleva los campos obligatorios y el QR antes de cualquier ot
 test('el diseño guardado se aplica a los PDF y uno no válido se rechaza', async () => {
   const { db, emitir } = entorno();
   const f = emitir('2026-11-01');
-  assert.ok((await pdf.construirHtml(db, f.id)).includes('plantilla-clasica'));
+  assert.ok((await pdf.construirHtml(db, f.id)).includes('<body class="plantilla-talonario">'));
   config.guardarAjustes(db, { diseno_pdf: { ...DISENO_DEFECTO, plantilla: 'elegante', color: '#7a1f3d', fuente: 'serif', logo: 'grande' } });
   const html = await pdf.construirHtml(db, f.id);
   assert.ok(html.includes('plantilla-elegante') && html.includes('--acento: #7a1f3d') && html.includes('--alto-logo: 28mm') && html.includes('Georgia'));
@@ -159,7 +158,63 @@ test('el documento de ejemplo no escribe en la BD y usa los datos del emisor', a
     const html = await pdf.htmlEjemplo(db, { ...DISENO_DEFECTO, plantilla });
     const t = sinEtiquetas(html);
     for (const e of ['Cliente de ejemplo, S.L.', 'Ana Pérez', 'Transferencia', 'IBAN:', 'Retención IRPF (15 %)', '10 %', '21 %']) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
-    assert.match(html, /<img src="data:image\/png;base64,[^"]+" alt="QR tributario">/);
+    assert.ok(!html.includes('QR tributario'), `${plantilla}: el ejemplo no lleva QR`);
   }
   assert.deepEqual(db.prepare('SELECT (SELECT COUNT(*) FROM documentos) d, (SELECT COUNT(*) FROM registros_facturacion) r').get(), antes);
+});
+
+// ---- Talonario ----
+const ALBARAN_DISENO = { ...DISENO_DEFECTO, plantilla: 'talonario' };
+
+test('talonario factura: caja del cliente con entrega, fila de albaranes y descuento por pronto pago', async () => {
+  const { db, emitir } = entorno();
+  const a = emitir('2026-11-01', {}, 'albaran');
+  const f = documentos.obtener(db, documentos.facturarAlbaranes(db, [a.id], { hoy: '2026-11-02' }).id);
+  documentos.guardar(db, { ...f, direccion_entrega: 'Calle Almacén 3\n28002 Madrid', descuento_pp_pct: 10 });
+  const e = documentos.emitir(db, f.id, HOY);
+  const t = sinEtiquetas(await pdf.construirHtml(db, e.id));
+  for (const x of ['ATENCIÓN', 'CLIENTE: Empresa SL', 'LOCALIDAD: Sevilla', 'ENTREGA EN: Calle Almacén 3 28002 Madrid', 'ALBARÁN Nº A2026-0001',
+    'Cantidad', 'Producto', 'PVP', 'Importe', 'Sumas 100,00 €', 'Dto. pronto pago (10 %) -10,00 €', 'Base imponible 90,00 €', 'IVA 21 % 18,90 €', 'TOTAL A PAGAR']) {
+    assert.ok(t.includes(x), `falta "${x}" en: ${t}`);
+  }
+  // en otras plantillas la entrega va en el bloque del cliente y los descuentos también salen
+  const c = sinEtiquetas(await pdf.construirHtml(db, e.id, { ...DISENO_DEFECTO, plantilla: 'clasica' }));
+  assert.ok(c.includes('Entrega en Calle Almacén 3 28002 Madrid') && c.includes('Sumas 100,00 €') && c.includes('Dto. pronto pago (10 %)'));
+  const sin = sinEtiquetas(await pdf.construirHtml(db, emitir('2026-11-03').id));
+  assert.ok(!sin.includes('Dto. pronto pago') && !sin.includes('Sumas') && !sin.includes('ALBARÁN Nº'));
+});
+
+test('talonario albarán: la línea rellena su fila (sin tildes ni mayúsculas); el resto va a Otros productos', async () => {
+  const { db, emitir } = entorno();
+  const lineas = [
+    { descripcion: '  JABON  lavavajillas MAQUINA ', cantidad: 4, precio_unitario: 1250, tipo_iva: 21 },
+    { descripcion: 'Jabón lavavajillas máquina', cantidad: 1, precio_unitario: 999, tipo_iva: 21 }, // repetida
+    { descripcion: 'Producto raro', cantidad: 2, precio_unitario: 500, tipo_iva: 21 },
+  ];
+  const html = await pdf.construirHtml(db, emitir('2026-11-01', { lineas }, 'albaran').id);
+  const grid = html.slice(html.indexOf('t-rejilla"'));
+  const filas = [...grid.matchAll(/<tr><td class="num">([^<]*)<\/td><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
+  assert.deepEqual(filas.find((f) => f[1] === 'Jabón lavavajillas máquina'), ['4', 'Jabón lavavajillas máquina', '12,50 €']);
+  const otros = filas.slice(filas.findIndex((f) => f[1] === 'Servilletas') + 1);
+  assert.deepEqual(otros.slice(0, 2), [['1', 'Jabón lavavajillas máquina', '9,99 €'], ['2', 'Producto raro', '5,00 €']]);
+  assert.equal(otros.length, 6, 'mínimo 6 filas en Otros productos');
+  assert.ok(html.includes('Otros productos - Conforme el cliente') && html.includes('Línea de Productos Químicos') && html.includes('DIRECCIÓN DE ENTREGA'));
+  assert.ok(!html.includes('{{'));
+});
+
+test('talonario: los datos de usuario de los campos nuevos se escapan', async () => {
+  const { db, emitir } = entorno();
+  const mal = '<img src=x onerror=alert(1)> {{numero}}';
+  const f = emitir('2026-11-01', { direccion_entrega: mal, lineas: [{ descripcion: mal, cantidad: 1, precio_unitario: 100, tipo_iva: 21 }] }, 'albaran');
+  const html = await pdf.construirHtml(db, f.id, { ...ALBARAN_DISENO, aviso: mal });
+  assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt; {{numero}}'));
+  const plantilla = { columnas: [[{ titulo: mal, unidad: 'Litros', productos: [mal] }], [{ titulo: 'B', unidad: 'Cantidad', productos: ['b'] }]] };
+  const h = await pdf.htmlDocumento({ doc: documentos.obtener(db, f.id), emisor: config.obtener(db).emisor, cliente: { nombre: 'X' }, original: null, plantilla_albaran: plantilla }, ALBARAN_DISENO);
+  assert.ok(!h.includes('<img src=x') && h.includes('<td>&lt;img src=x onerror=alert(1)&gt; {{numero}}</td>'));
+});
+
+test('el ejemplo de albarán usa la rejilla con una línea que no coincide', async () => {
+  const { db } = entorno();
+  const t = sinEtiquetas(await pdf.htmlEjemplo(db, ALBARAN_DISENO, 'albaran'));
+  for (const x of ['Albarán', 'Jabón lavavajillas máquina', 'Lejía', 'Otros productos - Conforme el cliente', 'Producto especial del cliente']) assert.ok(t.includes(x), `falta "${x}"`);
 });

@@ -83,3 +83,35 @@ test('validaciones', () => {
   assert.throws(() => calcular({ lineas: [l(1, 100)], regimen: 'x' }), /desconocido/);
   assert.equal(calcular({ lineas: [] }).total, 0);
 });
+
+test('descuento por pronto pago: 0 % no cambia nada y añade sumas / descuento_pp', () => {
+  const lineas = [l(1, 10000, 21), l(2, 2500, 10), l(1, 2000, 4)];
+  const r = calcular({ lineas, descuento_pp_pct: 0 });
+  assert.deepEqual(r, calcular({ lineas }));
+  assert.deepEqual([r.sumas, r.descuento_pp, r.base, r.total], [17000, 0, 17000, 17000 + 2680]);
+  cuadra(r);
+});
+
+test('descuento por pronto pago: se aplica a la base de cada grupo de IVA y las cuotas salen de la base descontada', () => {
+  const r = calcular({ lineas: [l(1, 10000, 21), l(2, 2500, 10), l(1, 2000, 4)], descuento_pp_pct: 10 });
+  assert.deepEqual(r.desglose.map((g) => [g.tipo_iva, g.base, g.cuota]), [[21, 9000, 1890], [10, 4500, 450], [4, 1800, 72]]);
+  assert.deepEqual([r.sumas, r.descuento_pp, r.base, r.total], [17000, 1700, 15300, 15300 + 2412]);
+  assert.deepEqual(r.lineas.map((x) => x.base), [10000, 5000, 2000]); // las líneas conservan su base sin descontar
+  assert.equal(r.cuota_iva, 1890 + 450 + 72);
+});
+
+test('descuento por pronto pago: redondeo half away from zero por grupo, simétrico en negativo', () => {
+  assert.deepEqual(['base', 'descuento_pp'].map((k) => calcular({ lineas: [l(1, 25)], descuento_pp_pct: 10 })[k]), [23, 2]); // 22,5 -> 23
+  assert.deepEqual(['base', 'descuento_pp'].map((k) => calcular({ lineas: [l(-1, 25)], descuento_pp_pct: 10 })[k]), [-23, -2]);
+  assert.equal(calcular({ lineas: [l(1, 333)], descuento_pp_pct: 12.5 }).base, 291); // 291,375
+  assert.equal(calcular({ lineas: [l(1, 10000)], descuento_pp_pct: 100 }).total, 0);
+});
+
+test('descuento por pronto pago: el IRPF se calcula sobre la base descontada', () => {
+  const r = calcular({ lineas: [l(1, 10000)], irpf_pct: 15, descuento_pp_pct: 10 });
+  assert.deepEqual([r.base, r.cuota_iva, r.retencion, r.total], [9000, 1890, 1350, 9000 + 1890 - 1350]);
+});
+
+test('descuento por pronto pago fuera de 0-100 % se rechaza', () => {
+  for (const v of [-1, 100.01, 'x', 1.234]) assert.throws(() => calcular({ lineas: [l(1, 100)], descuento_pp_pct: v }), /pronto pago/);
+});

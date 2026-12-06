@@ -59,18 +59,11 @@ El instalador no está firmado con certificado de código, así que Windows Smar
 "Windows protegió su PC". Hay que pulsar "Más información" → "Ejecutar de todas formas".
 La firma es parte de la fase 2 del producto (ver trabajo/PLAN.md, sección 4).
 
-## Verifactu: estado
-
-Implementada la **fase 1**: cada factura emitida genera un registro inalterable con huella SHA-256 encadenada, QR de cotejo
-y no se puede modificar ni borrar. **Todavía no se envía nada a la AEAT**, y el QR apunta por defecto al entorno de
-**pruebas** (Configuración → Verifactu). Antes del 1 de julio de 2027 hay que completar la fase 2 (envío, anulación,
-leyenda VERI*FACTU, declaración responsable).
-
 ## Checklist manual en una instalación limpia
 
 1. Instalar y abrir: aparece el asistente de primer arranque.
 2. Crear un cliente y emitir una factura; comprobar número `F<año>-0001`.
-3. Ver el PDF: QR "QR tributario", datos del emisor y del cliente, desglose y total.
+3. Ver el PDF: datos del emisor y del cliente, desglose y total.
 4. Configurar SMTP, enviar la factura por email y forzar un error (contraseña mala): debe salir en Inicio con "Reintentar".
 5. Registrar un cobro parcial y marcar el resto como cobrado.
 6. Crear una factura recurrente y pulsar "Generar ahora".

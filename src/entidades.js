@@ -67,23 +67,42 @@ function periodo(texto, hoy) {
   return null;
 }
 
-// Un número con espacio ante el año solo vale con prefijo de una letra («F 2026-12»), para no confundir «de 2026-1».
-function buscarNumero(texto) {
-  for (const m of String(texto).matchAll(/\b([A-Z]{1,4})( ?)(\d{4})-(\d{1,4})\b/gi)) {
-    if (!(m[2] && m[1].length > 1)) return m;
+const sinEspacios = (s) => s.replace(/\s+/g, '').toUpperCase();
+
+// `numeros`: los números reales de la BD (cualquier formato de serie). Se compara por palabras (o 2-3 seguidas), sin espacios ni mayúsculas.
+// shortcut: el Map se reconstruye en cada llamada; con decenas de miles de documentos, cachearlo.
+function numeroReal(texto, numeros) {
+  const reales = new Map(numeros.map((n) => [sinEspacios(n), n]));
+  const palabras = [...texto.matchAll(/[^\s¿¡?!,;:()"]+/g)].map((p) => ({ index: p.index, texto: p[0].replace(/\.+$/, '') }));
+  for (let largo = 3; largo >= 1; largo--) {
+    for (let i = 0; i + largo <= palabras.length; i++) {
+      const [a, b] = [palabras[i], palabras[i + largo - 1]];
+      const tramo = texto.slice(a.index, b.index + b.texto.length);
+      if (largo > 1 && /\S/.test(texto.slice(a.index + a.texto.length, b.index))) continue; // solo espacios entre palabras
+      const real = reales.get(sinEspacios(tramo));
+      if (real) return { index: a.index, 0: tramo, numero: real };
+    }
   }
   return null;
 }
 
-// «f2026-12» → «F2026-0012».
-function numeroDocumento(texto) {
-  const m = buscarNumero(texto);
-  return m && `${m[1].toUpperCase()}${m[3]}-${m[4].padStart(4, '0')}`;
+// Un número con espacio ante el año solo vale con prefijo de una letra («F 2026-12»), para no confundir «de 2026-1».
+function buscarNumero(texto, numeros = []) {
+  texto = String(texto);
+  const real = numeros.length && numeroReal(texto, numeros);
+  if (real) return real;
+  for (const m of texto.matchAll(/\b([A-Z]{1,4})( ?)(\d{4})-(\d{1,4})\b/gi)) {
+    if (!(m[2] && m[1].length > 1)) return { index: m.index, 0: m[0], numero: `${m[1].toUpperCase()}${m[3]}-${m[4].padStart(4, '0')}` };
+  }
+  return null;
 }
 
+// «f2026-12» → «F2026-0012». Con `numeros` (los reales de la BD) reconoce además los de cualquier formato, p. ej. «0260687».
+const numeroDocumento = (texto, numeros) => buscarNumero(texto, numeros)?.numero ?? null;
+
 // El mismo texto con el número de documento sustituido por `por` (un texto o una función del texto que lo precede).
-function sinNumero(texto, por) {
-  const m = buscarNumero(texto);
+function sinNumero(texto, por, numeros) {
+  const m = buscarNumero(texto, numeros);
   if (!m) return texto;
   const antes = texto.slice(0, m.index);
   return antes + (typeof por === 'function' ? por(antes) : por) + texto.slice(m.index + m[0].length);

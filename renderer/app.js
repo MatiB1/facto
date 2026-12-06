@@ -18,7 +18,7 @@ const SECCIONES = [
   ['configuracion', 'Configuración', 'config'],
 ];
 // Rutas que resaltan otra entrada del menú.
-const MENU_DE = { verifactu: 'informes' };
+const MENU_DE = {};
 
 const menu = document.getElementById('menu');
 const contenido = document.getElementById('contenido');

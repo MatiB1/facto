@@ -165,21 +165,12 @@ const AYUDA = {
       'Nada se envía a Hacienda: son datos para que hagas tú la declaración o se los pases a tu gestor.',
     ],
   },
-  verifactu: {
-    texto: 'Cada factura emitida deja un registro con una huella digital encadenada a la anterior. Así se prueba que nadie ha cambiado tus facturas.',
-    puntos: [
-      '«Verificar cadena» comprueba que ningún registro se ha alterado ni falta.',
-      'El QR de tus facturas sale de estos registros.',
-      'Por ahora estos registros se guardan solo en tu ordenador: no se envían a la Agencia Tributaria.',
-    ],
-  },
   configuracion: {
     texto: 'Los ajustes de Facto.',
     puntos: [
       'Emisor: tus datos fiscales, dirección, IBAN, logo e impuestos por defecto.',
       'Series de numeración: crea series distintas si quieres numerar aparte, por ejemplo, otra actividad.',
       'Email: los datos de tu correo para enviar facturas desde Facto. Usa «Enviar email de prueba» para comprobarlo.',
-      'Verifactu: el entorno al que apunta el QR. Déjalo en «Pruebas» mientras no factures de verdad.',
       'Sistema: el aspecto claro u oscuro y si Facto se abre al encender el ordenador.',
       'Copias de seguridad: Facto hace una copia al cerrar (una al día). Aquí puedes exportar una o restaurarla.',
     ],

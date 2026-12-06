@@ -36,7 +36,7 @@ test('la migración 9 conserva líneas, cobros y registros de una factura emitid
 
   migrar(db);
 
-  assert.equal(db.pragma('user_version', { simple: true }), 9);
+  assert.equal(db.pragma('user_version', { simple: true }), MIGRACIONES.length);
   assert.equal(db.pragma('foreign_keys', { simple: true }), 1);
   assert.deepEqual(db.pragma('foreign_key_check'), []);
   assert.deepEqual(db.prepare('SELECT descripcion FROM lineas ORDER BY orden').all().map((l) => l.descripcion), ['Uno', 'Dos']);
@@ -45,4 +45,7 @@ test('la migración 9 conserva líneas, cobros y registros de una factura emitid
   assert.throws(() => db.prepare("UPDATE documentos SET notas = 'x' WHERE id = 1").run(), /no se puede modificar/);
   assert.equal(db.prepare("SELECT prefijo FROM series WHERE tipo = 'albaran'").get().prefijo, 'A');
   db.prepare("INSERT INTO documentos (tipo, serie_id, fecha_emision, cliente_id) VALUES ('albaran', 5, '2026-11-01', 1)").run();
+  // migración 10: columnas nuevas con valores neutros para lo ya existente
+  assert.deepEqual(db.prepare('SELECT direccion_entrega, descuento_pp_pct FROM documentos WHERE id = 1').get(), { direccion_entrega: '', descuento_pp_pct: 0 });
+  assert.equal(db.prepare('SELECT formato FROM series WHERE id = 1').get().formato, '{PREFIJO}{AAAA}-{N:4}');
 });

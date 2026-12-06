@@ -4,7 +4,6 @@ const path = require('node:path');
 const documentos = require('./documentos');
 const clientes = require('./clientes');
 const config = require('./config');
-const verifactu = require('./verifactu');
 const fechas = require('./fechas');
 const { calcular } = require('./calc');
 const { REGIMENES } = require('./regimenes');
@@ -20,6 +19,17 @@ const euros = (c) => `${new Intl.NumberFormat('es-ES', { minimumFractionDigits: 
 const fecha = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const numero = (n) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3, useGrouping: 'always' }).format(n);
 const lineasTexto = (...l) => l.filter(Boolean).map(esc).join('<br>');
+const texto = (s) => esc(s).replace(/\r?\n/g, '<br>');
+const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+const fechaLarga = (iso) => { if (!iso) return ''; const [a, m, d] = iso.split('-'); return `${Number(d)} ${MESES[m - 1]} ${a}`; };
+const sinTildes = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const filaTotal = ([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`;
+// Sumas y descuento por pronto pago: solo si lo hay. Se derivan de las líneas y la base (la BD no guarda sumas ni descuento_pp).
+const filasPp = (doc) => {
+  if (!(doc.descuento_pp_pct > 0)) return [];
+  const sumas = doc.lineas.reduce((s, l) => s + l.base, 0);
+  return [['Sumas', euros(sumas)], [`Dto. pronto pago (${numero(doc.descuento_pp_pct)} %)`, euros(doc.base - sumas)]];
+};
 const direccion = (e) => lineasTexto(e.calle ?? e.direccion, [e.cp, e.poblacion].filter(Boolean).join(' ') + (e.provincia ? ` (${e.provincia})` : ''), e.pais && e.pais !== 'ES' ? e.pais : '');
 
 // Contraste WCAG entre dos colores '#rrggbb'.
@@ -38,8 +48,46 @@ function acentoTexto(acento) {
   return aHex(c);
 }
 
+// Bloque de totales del talonario (derecha en la factura, izquierda en el albarán).
+const totalesTalonario = (doc, lado, etiqueta) => `<div class="t-totales ${lado}">${[
+  ...filasPp(doc), ['Base imponible', euros(doc.base)],
+  ...doc.desglose.map((g) => [`IVA ${g.tipo_iva} %`, euros(g.cuota)]),
+  ...doc.desglose.filter((g) => g.cuota_re).map((g) => [`Recargo de equivalencia (${numero(g.tipo_re)} %)`, euros(g.cuota_re)]),
+  doc.retencion ? [`Retención IRPF (${numero(doc.irpf_pct)} %)`, euros(-doc.retencion)] : null,
+].filter(Boolean).map(filaTotal).join('')}<div class="total"><span>${etiqueta}</span><span>${euros(doc.total)}</span></div></div>`;
+
+const tablaFacturaTalonario = (doc) => `<table class="t-lineas"><thead><tr><th style="width:22mm">Cantidad</th><th>Producto</th><th class="num">PVP</th><th class="num">Importe</th></tr></thead><tbody>`
+  + (doc.albaranes?.length ? `<tr class="alb"><td></td><td colspan="3">ALBARÁN Nº ${doc.albaranes.map((a) => esc(a.numero)).join(', ')}</td></tr>` : '')
+  + doc.lineas.map((l) => `<tr><td>${numero(l.cantidad)}</td><td>${esc(l.descripcion)}${l.descuento_pct ? ` <small>(Dto. ${numero(l.descuento_pct)} %)</small>` : ''}</td>`
+    + `<td class="num">${euros(l.precio_unitario)}</td><td class="num">${euros(l.base)}</td></tr>`).join('')
+  + '</tbody></table>';
+
+// Rejilla del albarán: cada línea ocupa la fila de su producto (sin distinguir mayúsculas, tildes ni espacios); las repetidas y las que no están van a "Otros productos".
+function rejillaAlbaran(lineas, plantilla) {
+  const filas = new Map(); // producto normalizado -> primera fila con ese nombre
+  const columnas = plantilla.columnas.map((familias) => familias.map((f) => ({ ...f, filas: f.productos.map((nombre) => {
+    const fila = { nombre, linea: null };
+    if (!filas.has(sinTildes(nombre))) filas.set(sinTildes(nombre), fila);
+    return fila;
+  }) })));
+  const otros = [];
+  for (const l of lineas) {
+    const fila = filas.get(sinTildes(l.descripcion));
+    if (fila && !fila.linea) fila.linea = l; else otros.push(l);
+  }
+  const fila = (l, nombre) => `<tr><td class="num">${l ? numero(l.cantidad) : ''}</td><td>${esc(nombre)}</td><td class="num">${l ? euros(l.precio_unitario) : ''}</td></tr>`;
+  const cabeceraFam = (unidad, titulo) => `<tr class="fam"><td>${esc(unidad)}</td><td colspan="2">${esc(titulo)}</td></tr>`;
+  const otrosFilas = [...otros, ...Array(Math.max(0, 6 - otros.length)).fill(null)];
+  const cuerpos = columnas.map((familias, i) => familias.map((f) => cabeceraFam(f.unidad, f.titulo) + f.filas.map((r) => fila(r.linea, r.nombre)).join('')).join('')
+    + (i === columnas.length - 1 ? cabeceraFam('', 'Otros productos - Conforme el cliente') + otrosFilas.map((l) => fila(l, l?.descripcion ?? '')).join('') : ''));
+  const alto = Math.max(...columnas.map((familias, i) => 1 + familias.reduce((n, f) => n + 1 + f.productos.length, 0) + (i === columnas.length - 1 ? 1 + otrosFilas.length : 0)));
+  const cabecera = '<thead><tr><th>Cantidad</th><th>Producto</th><th>PVP</th></tr></thead>';
+  // Altura de fila según las filas de la columna más larga, para que quepa en un A4.
+  return `<div class="t-rejilla" style="--fila: ${Math.min(5.5, 135 / alto).toFixed(2)}mm">${cuerpos.map((c) => `<table><colgroup><col class="c1"><col><col class="c3"></colgroup>${cabecera}<tbody>${c}</tbody></table>`).join('')}</div>`;
+}
+
 // HTML del documento a partir de datos ya resueltos (sin BD). Todo dato de usuario se escapa; la plantilla además lleva una CSP sin scripts.
-function htmlDocumento({ doc, emisor, cliente, original, qr }, diseno) {
+function htmlDocumento({ doc, emisor, cliente, original, plantilla_albaran = config.PLANTILLA_ALBARAN_DEFECTO }, diseno) {
   if (!config.disenoValido(diseno)) throw new Error('El diseño del documento no es válido.');
   const reg = REGIMENES[doc.regimen];
   const borrador = doc.estado === 'borrador';
@@ -50,15 +98,23 @@ function htmlDocumento({ doc, emisor, cliente, original, qr }, diseno) {
     titulo: TITULOS[doc.tipo], numero: borrador ? 'BORRADOR' : doc.numero, fecha_emision: fecha(doc.fecha_emision),
     emisor_nombre: emisor.nombre, emisor_nif: emisor.nif,
     cliente_nombre: cliente.nombre, cliente_id: idCliente, plantilla: diseno.plantilla,
+    fecha_larga: fechaLarga(doc.fecha_emision), etiqueta_entrega: doc.tipo === 'albaran' ? 'DIRECCIÓN DE ENTREGA' : 'ENTREGA EN',
+    cliente_localidad: (cliente.poblacion ?? '') + (cliente.pais && cliente.pais !== 'ES' ? ` (${cliente.pais})` : ''), cliente_provincia: cliente.provincia, cliente_cp: cliente.cp,
   };
   const crudos = {
     variables: `--acento: ${diseno.color}; --acento-texto: ${acentoTexto(diseno.color)}; --sobre-acento: ${sobreAcento(diseno.color)}; `
       + `--fuente: ${FUENTES[diseno.fuente]}; --alto-logo: ${ALTO_LOGO[diseno.logo]}mm;`,
-    qr: qr ? `<div class="qr"><div>QR tributario:</div><img src="${qr}" alt="QR tributario"></div>` : '',
     logo: emisor.logo ? `<div class="logo-caja"><img class="logo" src="${esc(emisor.logo)}" alt="Logo"></div>` : '',
     emisor_direccion: direccion(emisor),
     emisor_contacto: lineasTexto(emisor.email, emisor.telefono),
     cliente_direccion: direccion(cliente),
+    cliente_entrega: doc.direccion_entrega ? `<br><strong class="etiqueta">Entrega en</strong><br>${texto(doc.direccion_entrega)}` : '',
+    cliente_calle: texto(cliente.calle ?? cliente.direccion),
+    direccion_entrega: texto(doc.direccion_entrega),
+    emisor_contacto_tal: lineasTexto(emisor.telefono && `Teléfono ${emisor.telefono}`, emisor.email),
+    aviso_texto: texto(diseno.aviso),
+    cuerpo_tal: doc.tipo === 'albaran' ? rejillaAlbaran(doc.lineas, plantilla_albaran) : tablaFacturaTalonario(doc),
+    totales_tal: doc.tipo === 'albaran' ? totalesTalonario(doc, 'izq', 'TOTAL') : totalesTalonario(doc, 'der', 'TOTAL A PAGAR'),
     fecha_operacion: doc.fecha_operacion && doc.fecha_operacion !== doc.fecha_emision ? `<div>Fecha de operación: ${fecha(doc.fecha_operacion)}</div>` : '',
     aviso: doc.tipo === 'proforma' ? '<div class="aviso">Documento sin validez fiscal</div>' : '',
     rectificada: doc.tipo === 'rectificativa'
@@ -70,10 +126,10 @@ function htmlDocumento({ doc, emisor, cliente, original, qr }, diseno) {
     desglose: doc.desglose.map((g) => `<tr><td class="num">${euros(g.base)}</td><td class="num">${g.tipo_iva} %</td><td class="num">${euros(g.cuota)}</td>`
       + `${conRe ? `<td class="num">${numero(g.tipo_re)} % · ${euros(g.cuota_re)}</td>` : ''}</tr>`).join(''),
     totales: [
-      ['Base imponible', euros(doc.base)], ['IVA', euros(doc.cuota_iva)],
+      ...filasPp(doc), ['Base imponible', euros(doc.base)], ['IVA', euros(doc.cuota_iva)],
       doc.cuota_re ? ['Recargo de equivalencia', euros(doc.cuota_re)] : null,
       doc.retencion ? [`Retención IRPF (${numero(doc.irpf_pct)} %)`, euros(-doc.retencion)] : null,
-    ].filter(Boolean).map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('')
+    ].filter(Boolean).map(filaTotal).join('')
       + `<div class="total"><span>Total</span><span>${euros(doc.total)}</span></div>`,
     mencion: reg.mencion({ apartado: doc.apartado_exencion }) ? `<p>${esc(reg.mencion({ apartado: doc.apartado_exencion }))}</p>` : '',
     pago: doc.tipo === 'albaran' ? '' : pagoHtml(doc, emisor), // el albarán no se cobra: sin forma de pago ni vencimiento
@@ -82,7 +138,10 @@ function htmlDocumento({ doc, emisor, cliente, original, qr }, diseno) {
   };
 
   // Una sola pasada: lo insertado (datos del usuario) no se vuelve a interpretar como marcador.
+  const talonario = diseno.plantilla === 'talonario';
+  const sobra = talonario ? 'estandar' : 'talonario'; // la plantilla lleva los dos cuerpos; se quita el que no toca
   return fs.readFileSync(PLANTILLA, 'utf8')
+    .replace(new RegExp(`<!--${sobra}-->[\\s\\S]*?<!--/${sobra}-->`), '')
     .replace(/\{\{\{(\w+)\}\}\}|\{\{(\w+)\}\}/g, (_, crudo, escapado) => (crudo ? crudos[crudo] ?? '' : esc(valores[escapado])));
 }
 
@@ -93,20 +152,24 @@ async function construirHtml(db, id, diseno = config.ajuste(db, 'diseno_pdf')) {
   const emisor = doc.emisor_snapshot ?? config.obtener(db).emisor; // emitida: siempre los snapshots
   const cliente = doc.cliente_snapshot ?? clientes.obtener(db, doc.cliente_id);
   if (!emisor) throw new Error('Configura primero los datos del emisor.');
-  const fiscal = doc.tipo === 'factura' || doc.tipo === 'rectificativa';
-  const qr = fiscal && doc.estado !== 'borrador' ? await verifactu.qrDocumento(db, id) : null;
   const original = doc.rectifica_id ? db.prepare('SELECT numero, fecha_emision FROM documentos WHERE id = ?').get(doc.rectifica_id) : null;
-  return htmlDocumento({ doc, emisor, cliente, original, qr }, diseno);
+  return htmlDocumento({ doc, emisor, cliente, original, plantilla_albaran: doc.tipo === 'albaran' ? config.ajuste(db, 'plantilla_albaran') : undefined }, diseno);
 }
 
-// Factura ficticia con los datos reales del emisor, para la vista previa del diseño. No toca la BD.
-async function htmlEjemplo(db, diseno) {
+// Documento ficticio ('factura' o 'albaran') con los datos reales del emisor, para la vista previa del diseño. No toca la BD.
+async function htmlEjemplo(db, diseno, tipo = 'factura') {
   const emisor = config.obtener(db).emisor;
   if (!emisor) throw new Error('Configura primero los datos del emisor.');
   const hoy = fechas.hoy();
+  const albaran = tipo === 'albaran';
   const r = calcular({
-    irpf_pct: 15,
-    lineas: [
+    irpf_pct: albaran ? 0 : 15, descuento_pp_pct: 2,
+    lineas: albaran ? [ // tres líneas que coinciden con la rejilla y una que no
+      { descripcion: 'Jabón lavavajillas máquina', cantidad: 4, precio_unitario: 1250, tipo_iva: 21 },
+      { descripcion: 'LEJIA', cantidad: 10, precio_unitario: 380, tipo_iva: 21 },
+      { descripcion: 'Servilletas 30x30', cantidad: 3, precio_unitario: 1490, tipo_iva: 21 },
+      { descripcion: 'Producto especial del cliente', cantidad: 1, precio_unitario: 2500, tipo_iva: 21 },
+    ] : [
       { descripcion: 'Diseño de identidad corporativa', cantidad: 1, precio_unitario: 120000, tipo_iva: 21 },
       { descripcion: 'Desarrollo del sitio web (horas)', cantidad: 20, precio_unitario: 4500, descuento_pct: 10, tipo_iva: 21 },
       { descripcion: 'Dominio y alojamiento anual', cantidad: 1, precio_unitario: 9000, tipo_iva: 21 },
@@ -114,12 +177,13 @@ async function htmlEjemplo(db, diseno) {
     ],
   });
   const doc = {
-    ...r, tipo: 'factura', estado: 'emitida', numero: 'F2026-0001', fecha_emision: hoy, fecha_operacion: null, fecha_vencimiento: fechas.sumarDias(hoy, 30),
-    regimen: 'general', apartado_exencion: null, irpf_pct: 15, forma_pago: 'Transferencia', notas: 'Gracias por su confianza.',
+    ...r, tipo: albaran ? 'albaran' : 'factura', estado: 'emitida', numero: albaran ? 'A2026-0001' : 'F2026-0001', fecha_emision: hoy, fecha_operacion: null,
+    fecha_vencimiento: fechas.sumarDias(hoy, 30), regimen: 'general', apartado_exencion: null, irpf_pct: albaran ? 0 : 15, descuento_pp_pct: 2,
+    forma_pago: 'Transferencia', notas: 'Gracias por su confianza.', direccion_entrega: 'Calle del Almacén 3\n28002 Madrid',
+    albaranes: albaran ? [] : [{ numero: 'A2026-0001' }],
   };
   const cliente = { nombre: 'Cliente de ejemplo, S.L.', nif: 'B76543214', tipo_id: 'NIF', calle: 'Calle de Ejemplo 12', cp: '28001', poblacion: 'Madrid', provincia: 'Madrid', pais: 'ES' };
-  const qr = await verifactu.qrDeUrl(verifactu.urlQr({ nif: emisor.nif, numserie: doc.numero, fecha: hoy.split('-').reverse().join('-'), importe: (doc.total / 100).toFixed(2) }));
-  return htmlDocumento({ doc, emisor: { ...emisor, iban: emisor.iban || 'ES9121000418450200051332' }, cliente, original: null, qr }, diseno);
+  return htmlDocumento({ doc, emisor: { ...emisor, iban: emisor.iban || 'ES9121000418450200051332' }, cliente, original: null, plantilla_albaran: config.ajuste(db, 'plantilla_albaran') }, diseno);
 }
 
 function pagoHtml(doc, emisor) {

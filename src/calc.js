@@ -30,12 +30,16 @@ function validarLinea(l, i) {
   return { cantidad, descuento };
 }
 
-// entrada: { lineas: [{ cantidad, precio_unitario, descuento_pct?, tipo_iva }], regimen?, recargo_equivalencia?, irpf_pct?, apartado? }
-function calcular({ lineas, regimen = 'general', recargo_equivalencia = false, irpf_pct = 0, apartado }) {
+// entrada: { lineas: [{ cantidad, precio_unitario, descuento_pct?, tipo_iva }], regimen?, recargo_equivalencia?, irpf_pct?, descuento_pp_pct?, apartado? }
+// descuento_pp_pct = descuento por pronto pago sobre el documento entero; se aplica a la base de cada grupo de IVA.
+function calcular({ lineas, regimen = 'general', recargo_equivalencia = false, irpf_pct = 0, descuento_pp_pct = 0, apartado }) {
   const reg = REGIMENES[regimen];
   if (!reg) throw new Error(`Régimen fiscal desconocido: ${regimen}.`);
   const irpf = escalar(irpf_pct, 100);
   if (Number.isNaN(irpf) || irpf < 0 || irpf > 10000) throw new Error('El IRPF debe estar entre 0 y 100 %.');
+
+  const pp = escalar(descuento_pp_pct ?? 0, 100);
+  if (Number.isNaN(pp) || pp < 0 || pp > 10000) throw new Error('El descuento por pronto pago debe estar entre 0 y 100 %.');
 
   const grupos = new Map(); // tipo_iva -> suma de bases
   const calculadas = lineas.map((l, i) => {
@@ -49,21 +53,25 @@ function calcular({ lineas, regimen = 'general', recargo_equivalencia = false, i
   });
 
   const aplicaRE = reg.conIva && !!recargo_equivalencia;
-  const desglose = [...grupos].sort(([a], [b]) => b - a).map(([tipo_iva, base]) => ({
-    tipo_iva,
-    base,
-    cuota: dividir(BigInt(base) * BigInt(tipo_iva), 100),
-    tipo_re: aplicaRE ? RE_DECIMAS[tipo_iva] / 10 : 0,
-    cuota_re: aplicaRE ? dividir(BigInt(base) * BigInt(RE_DECIMAS[tipo_iva]), 1000) : 0,
-  }));
+  const desglose = [...grupos].sort(([a], [b]) => b - a).map(([tipo_iva, bruta]) => {
+    const base = dividir(BigInt(bruta) * BigInt(10000 - pp), 10000);
+    return {
+      tipo_iva,
+      base,
+      cuota: dividir(BigInt(base) * BigInt(tipo_iva), 100),
+      tipo_re: aplicaRE ? RE_DECIMAS[tipo_iva] / 10 : 0,
+      cuota_re: aplicaRE ? dividir(BigInt(base) * BigInt(RE_DECIMAS[tipo_iva]), 1000) : 0,
+    };
+  });
 
   const sum = (campo) => desglose.reduce((s, g) => s + g[campo], 0);
   const base = sum('base');
+  const sumas = calculadas.reduce((s, l) => s + l.base, 0);
   const cuota_iva = sum('cuota');
   const cuota_re = sum('cuota_re');
   const retencion = dividir(BigInt(base) * BigInt(irpf), 10000);
   return {
-    lineas: calculadas, desglose, base, cuota_iva, cuota_re, retencion,
+    lineas: calculadas, desglose, sumas, descuento_pp: sumas - base, base, cuota_iva, cuota_re, retencion,
     total: base + cuota_iva + cuota_re - retencion,
     codigo_verifactu: reg.codigo, mencion: reg.mencion({ apartado }),
   };

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { periodo, numeroDocumento, clientes, tipo } = require('../src/entidades');
+const { periodo, numeroDocumento, sinNumero, clientes, tipo } = require('../src/entidades');
 const datos = require('./fixtures/asistente-datos.json');
 
 const HOY = datos.hoy; // 2026-11-28, sábado
@@ -67,6 +67,19 @@ test('numeroDocumento: los de la evaluación, normalización e inválidos', () =
   assert.equal(numeroDocumento('de 2026-1'), null);
   assert.equal(numeroDocumento('la factura 12345'), null);
   assert.equal(numeroDocumento('F26-0007'), null);
+});
+
+test('numeroDocumento: números de cualquier formato, comparados con los reales de la BD', () => {
+  const reales = ['0260687', 'F-26/006', 'AB 26-12', 'F2026-0001'];
+  assert.equal(numeroDocumento('muéstrame la factura 0260687', reales), '0260687');
+  assert.equal(numeroDocumento('¿cuánto es 0260687?', reales), '0260687');
+  assert.equal(numeroDocumento('la f-26/006.', reales), 'F-26/006');
+  assert.equal(numeroDocumento('la ab26-12 y eso', reales), 'AB 26-12'); // sin espacios y sin mayúsculas
+  assert.equal(numeroDocumento('la ab 26-12', reales), 'AB 26-12');
+  assert.equal(numeroDocumento('f2026-1', reales), 'F2026-0001'); // el patrón por defecto sigue valiendo
+  assert.equal(numeroDocumento('la factura 0260688', reales), null);
+  assert.equal(numeroDocumento('la factura 0260687', []), null);
+  assert.equal(sinNumero('la 0260687 de enero', ' la factura ', reales), 'la  la factura  de enero');
 });
 
 const lista = datos.clientes.map((nombre, i) => ({ id: i + 1, nombre, nif: ['B12345678', 'B87654321', '12345678Z', '23456789D', 'B11111111', 'B22222222'][i] }));

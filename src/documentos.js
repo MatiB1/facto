@@ -6,6 +6,8 @@ const { nifValido } = require('./nif');
 const fechas = require('./fechas');
 const verifactu = require('./verifactu');
 const cobros = require('./cobros');
+const series = require('./series');
+const { TRIGGERS } = require('./db');
 
 const TIPOS = ['factura', 'rectificativa', 'presupuesto', 'proforma', 'albaran'];
 const FISCALES = ['factura', 'rectificativa']; // con efectos fiscales: numeración correlativa, inmutables, registro Verifactu
@@ -21,7 +23,8 @@ function obtener(db, id) {
   const f = db.prepare('SELECT d.*, (SELECT f.numero FROM documentos f WHERE f.id = d.factura_id) AS factura_numero FROM documentos d WHERE d.id = ?').get(id);
   if (!f) return null;
   const json = (s) => (s ? JSON.parse(s) : null);
-  return { ...f, desglose: json(f.desglose) ?? [], cliente_snapshot: json(f.cliente_snapshot), emisor_snapshot: json(f.emisor_snapshot), lineas: lineasDe(db, id) };
+  return { ...f, desglose: json(f.desglose) ?? [], cliente_snapshot: json(f.cliente_snapshot), emisor_snapshot: json(f.emisor_snapshot), lineas: lineasDe(db, id),
+    albaranes: db.prepare('SELECT id, numero, fecha_emision FROM documentos WHERE factura_id = ? ORDER BY fecha_emision, id').all(id) };
 }
 
 // Valores iniciales de un documento nuevo; el editor los completa al elegir cliente.
@@ -31,14 +34,14 @@ function nuevo(db, tipo, { hoy = fechas.hoy() } = {}) {
   return {
     tipo, serie_id: serieDeTipo(db, tipo), fecha_emision: hoy, fecha_operacion: null,
     fecha_vencimiento: fechas.sumarDias(hoy, defectos.dias_vencimiento), cliente_id: null, regimen: 'general',
-    apartado_exencion: null, irpf_pct: defectos.irpf, forma_pago: '', notas: '', lineas: [],
+    apartado_exencion: null, irpf_pct: defectos.irpf, forma_pago: '', notas: '', direccion_entrega: '', descuento_pp_pct: 0, lineas: [],
   };
 }
 
 function calcularDocumento(d, cliente) {
   return calcular({
     lineas: d.lineas ?? [], regimen: d.regimen, recargo_equivalencia: !!cliente?.recargo_equivalencia,
-    irpf_pct: d.irpf_pct, apartado: d.apartado_exencion,
+    irpf_pct: d.irpf_pct, descuento_pp_pct: d.descuento_pp_pct, apartado: d.apartado_exencion,
   });
 }
 
@@ -71,6 +74,7 @@ function guardar(db, d) {
   const valores = Object.fromEntries(CAMPOS.map((k) => [k, d[k] ?? null]));
   Object.assign(valores, {
     tipo, regimen, irpf_pct: Number(d.irpf_pct ?? 0), forma_pago: d.forma_pago ?? '', notas: d.notas ?? '',
+    direccion_entrega: String(d.direccion_entrega ?? '').trim(), descuento_pp_pct: Number(d.descuento_pp_pct ?? 0),
     base: r.base, cuota_iva: r.cuota_iva, cuota_re: r.cuota_re, retencion: r.retencion, total: r.total, desglose: JSON.stringify(r.desglose),
   });
   const columnas = Object.keys(valores);
@@ -93,11 +97,31 @@ function guardar(db, d) {
   })();
 }
 
-function borrar(db, id) {
+// Un borrador se borra sin más. Un documento emitido solo con { forzar: true } (pruebas): rompe la numeración correlativa y el registro Verifactu.
+function borrar(db, id, { forzar = false } = {}) {
   const f = fila(db, id);
   if (!f) return;
-  if (f.estado !== 'borrador') throw new Error('Solo se pueden borrar los borradores.');
-  db.prepare('DELETE FROM documentos WHERE id = ?').run(id);
+  if (f.estado === 'borrador') {
+    db.prepare('DELETE FROM documentos WHERE id = ?').run(id);
+    return;
+  }
+  if (!forzar) throw new Error('Este documento está emitido. Para borrarlo hay que confirmarlo.');
+  const ref = db.prepare('SELECT tipo, numero FROM documentos WHERE rectifica_id = ? OR origen_id = ?').get(id, id);
+  if (ref) throw new Error(`Borra antes la ${ref.tipo} ${ref.numero ?? '(en borrador)'}.`);
+  db.transaction(() => { // el DDL también se deshace si algo falla, así que los triggers nunca quedan sin crear
+    const quitados = Object.keys(TRIGGERS);
+    quitados.forEach((t) => db.exec(`DROP TRIGGER ${t}`));
+    for (const t of ['cobros', 'envios', 'registros_facturacion']) db.prepare(`DELETE FROM ${t} WHERE documento_id = ?`).run(id);
+    db.prepare('DELETE FROM documentos WHERE id = ?').run(id);
+    quitados.forEach((t) => db.exec(TRIGGERS[t]));
+    // Si era el último número de su serie y año, la siguiente factura lo reutiliza.
+    const serie = db.prepare('SELECT * FROM series WHERE id = ?').get(f.serie_id);
+    const anio = Number(f.fecha_emision.slice(0, 4));
+    const c = db.prepare('SELECT ultimo FROM contadores WHERE serie_id = ? AND anio = ?').get(f.serie_id, anio);
+    if (c && f.numero === series.formatear(serie.formato, serie.prefijo, anio, c.ultimo)) {
+      db.prepare('UPDATE contadores SET ultimo = ultimo - 1 WHERE serie_id = ? AND anio = ?').run(f.serie_id, anio);
+    }
+  })();
 }
 
 function validarIdentificacionCliente(c, reg) {
@@ -140,7 +164,9 @@ function emitir(db, id, { hoy = fechas.hoy(), ahora = new Date() } = {}) {
     const anio = Number(doc.fecha_emision.slice(0, 4));
     const { ultimo } = db.prepare(`INSERT INTO contadores (serie_id, anio, ultimo) VALUES (?, ?, 1)
       ON CONFLICT (serie_id, anio) DO UPDATE SET ultimo = ultimo + 1 RETURNING ultimo`).get(serie.id, anio);
-    const numero = `${serie.prefijo}${anio}-${String(ultimo).padStart(4, '0')}`;
+    const numero = series.formatear(serie.formato, serie.prefijo, anio, ultimo);
+    const otro = db.prepare('SELECT s.prefijo FROM documentos d JOIN series s ON s.id = d.serie_id WHERE d.numero = ?').get(numero);
+    if (otro) throw new Error(`El número ${numero} ya existe (serie ${otro.prefijo}). Cambia el formato o el último número en Ajustes → Series.`);
 
     db.prepare(`UPDATE documentos SET numero = @numero, estado = 'emitida', cliente_snapshot = @cliente, emisor_snapshot = @emisor,
       base = @base, cuota_iva = @cuota_iva, cuota_re = @cuota_re, retencion = @retencion, total = @total, desglose = @desglose WHERE id = @id`)
@@ -162,7 +188,7 @@ function crearBorradorDesde(db, origenId, cambios = {}, { hoy = fechas.hoy() } =
   return guardar(db, {
     tipo, serie_id: tipo === o.tipo ? o.serie_id : serieDeTipo(db, tipo), fecha_emision: hoy, fecha_operacion: null,
     fecha_vencimiento: fechas.sumarDias(hoy, dias), cliente_id: o.cliente_id, regimen: o.regimen, apartado_exencion: o.apartado_exencion,
-    irpf_pct: o.irpf_pct, forma_pago: o.forma_pago, notas: o.notas,
+    irpf_pct: o.irpf_pct, forma_pago: o.forma_pago, notas: o.notas, direccion_entrega: o.direccion_entrega, descuento_pp_pct: o.descuento_pp_pct,
     lineas: copiarLineas(o.lineas),
     ...cambios,
   });

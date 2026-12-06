@@ -9,7 +9,7 @@ const { crear, normalizar, raices, hashConocimiento, PANTALLAS } = require('../s
 // Rutas que puede llevar un botón: secciones, fichas (#/<sección>/<id>), «nuevo» (con ?cliente=<id>), listados filtrados y configuración.
 const LISTADO = '(?:facturas|presupuestos|albaranes|proformas)';
 const FILTROS = '(?:cliente=\\d+|estado=[a-z]+|desde=\\d{4}-\\d{2}-\\d{2}|hasta=\\d{4}-\\d{2}-\\d{2})';
-const RUTAS = new RegExp(`^#/(?:(?:inicio|informes/libro|informes/trimestral|verifactu|cobros|productos|recurrentes|clientes/importar)|${LISTADO}(?:/nuevo(?:\\?cliente=\\d+)?|/\\d+|\\?${FILTROS}(?:&${FILTROS})*)?|(?:recurrentes|clientes)(?:/nuevo|/\\d+)?|configuracion(?:\\?seccion=(?:emisor|diseno|series|email|verifactu|sistema|copias))?)$`);
+const RUTAS = new RegExp(`^#/(?:(?:inicio|informes/libro|informes/trimestral|cobros|productos|recurrentes|clientes/importar|albaranes/importar)|${LISTADO}(?:/nuevo(?:\\?cliente=\\d+)?|/\\d+|\\?${FILTROS}(?:&${FILTROS})*)?|(?:recurrentes|clientes)(?:/nuevo|/\\d+)?|configuracion(?:\\?seccion=(?:emisor|diseno|series|email|sistema|copias))?)$`);
 const asistenteFuera = require('../src/asistente-fuera');
 const consultas = require('../src/consultas');
 
@@ -34,7 +34,7 @@ test('ids únicos y vectores para todas las entradas', () => {
 test('rutas, datos y pantallas de conocimiento.js son válidos', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
   const secciones = [...app.match(/const SECCIONES = \[([\s\S]*?)\n\];/)[1].matchAll(/\['(\w+)'/g)].map((m) => m[1]);
-  assert.deepEqual([...PANTALLAS].sort(), [...secciones, 'asistente', 'verifactu'].sort());
+  assert.deepEqual([...PANTALLAS].sort(), [...secciones, 'asistente'].sort());
   for (const e of conocimiento) {
     for (const [texto, ruta] of e.ir ?? []) assert.match(ruta, RUTAS, `${e.id}: ${texto}`);
     if (e.consulta) assert.ok(consultas.CONSULTAS[e.consulta], `${e.id}: consulta ${e.consulta}`);

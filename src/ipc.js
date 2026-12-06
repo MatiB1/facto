@@ -19,6 +19,7 @@ const backup = require('./backup');
 const asistente = require('./asistente');
 const asistenteDatos = require('./asistente-datos');
 const fechas = require('./fechas');
+const ocr = require('./ocr');
 const { REGIMENES } = require('./regimenes');
 
 // Canal 'dominio:método'. preload.js debe declarar los mismos nombres.
@@ -47,8 +48,8 @@ function registrar(ipcMain, db, deps) {
       return r;
     },
     // Vista previa del diseño: PNG (data URL) de una factura de ejemplo. El diseño se valida igual que al guardar.
-    'config:vistaPrevia': async (diseno) => (await pdf.capturarHtml(await pdf.htmlEjemplo(db, diseno))).toDataURL(),
-    'config:verEjemploPdf': async (diseno) => abrirPdf('Ejemplo de diseño.pdf', await pdf.imprimirHtml(await pdf.htmlEjemplo(db, diseno))),
+    'config:vistaPrevia': async (diseno, tipo) => (await pdf.capturarHtml(await pdf.htmlEjemplo(db, diseno, tipo === 'albaran' ? 'albaran' : 'factura'))).toDataURL(),
+    'config:verEjemploPdf': async (diseno, tipo) => abrirPdf('Ejemplo de diseño.pdf', await pdf.imprimirHtml(await pdf.htmlEjemplo(db, diseno, tipo === 'albaran' ? 'albaran' : 'factura'))),
     'backup:exportar': async () => {
       const r = await dialog.showSaveDialog(ventana(), { defaultPath: `facto-${fechas.hoy()}${backup.EXTENSION}`, filters: [{ name: 'Copia de Facto', extensions: ['facto-backup'] }] });
       if (r.canceled) return null;
@@ -90,6 +91,7 @@ function registrar(ipcMain, db, deps) {
     'verifactu:verificar': () => verifactu.verificarCadena(db),
     'series:listar': () => series.listar(db),
     'series:crear': (datos) => series.crear(db, datos),
+    'series:actualizar': (id, datos) => series.actualizar(db, id, datos),
     'clientes:listar': (filtro) => clientes.listar(db, filtro),
     'clientes:obtener': (id) => clientes.obtener(db, id),
     'clientes:guardar': (datos) => clientes.guardar(db, datos),
@@ -108,7 +110,7 @@ function registrar(ipcMain, db, deps) {
     'documentos:nuevo': (tipo) => documentos.nuevo(db, tipo),
     'documentos:obtener': (id) => documentos.obtener(db, id),
     'documentos:guardar': (datos) => documentos.guardar(db, datos),
-    'documentos:borrar': (id) => documentos.borrar(db, id),
+    'documentos:borrar': (id, opciones) => documentos.borrar(db, id, opciones),
     'documentos:emitir': (id) => documentos.emitir(db, id),
     'documentos:duplicar': (id) => documentos.crearBorradorDesde(db, id),
     'documentos:verPdf': async (id) => abrirPdf(pdf.nombreArchivo(db, id), await pdf.generarPdf(db, id)),
@@ -117,6 +119,11 @@ function registrar(ipcMain, db, deps) {
       if (r.canceled) return null;
       fs.writeFileSync(r.filePath, await pdf.generarPdf(db, id));
       return r.filePath;
+    },
+    // Foto de un albarán escrito a mano: la ruta la elige el usuario en el diálogo (nunca viene del renderer). Devuelve la lectura para revisarla.
+    'documentos:leerAlbaranFoto': async () => {
+      const r = await dialog.showOpenDialog(ventana(), { properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: ['jpg', 'jpeg', 'png', 'webp'] }] });
+      return r.canceled ? null : ocr.leerAlbaran(r.filePaths[0], config.ajuste(db, 'plantilla_albaran'), { dirModelos: deps.dirModelos });
     },
     'documentos:rectificar': (id) => documentos.rectificar(db, id),
     'documentos:convertir': (id) => documentos.convertir(db, id),

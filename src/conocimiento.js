@@ -23,7 +23,7 @@ module.exports = [
       '- PDF de cualquier documento y envío por email desde tu propia cuenta de correo.',
       '- Control de cobros: pendientes, parciales, vencidas y cobradas.',
       '- Informes para tu gestor: libro de facturas emitidas y cifras para los modelos 303 y 130.',
-      '- Registro Verifactu con QR tributario y copias de seguridad automáticas.',
+      '- Copias de seguridad automáticas.',
     ],
     pantallas: ['inicio'],
   },
@@ -259,7 +259,7 @@ module.exports = [
     preguntas: ['¿Qué es un borrador?', '¿Qué diferencia hay entre guardar borrador y emitir?', '¿Por qué mi factura no tiene número?', '¿Cuándo se le pone número a la factura?', 'Guardar sin emitir'],
     respuesta: [
       'Un borrador es una factura a medias: no tiene número, no cuenta en tus informes y puedes cambiarla o borrarla cuando quieras. En el PDF sale marcada como «BORRADOR».',
-      'Al emitirla, Facto le da el siguiente número de la serie, congela los datos del cliente y los tuyos, y crea su registro Verifactu. Desde ese momento es una factura de verdad: ya no se puede modificar ni borrar.',
+      'Al emitirla, Facto le da el siguiente número de la serie, congela los datos del cliente y los tuyos. Desde ese momento es una factura de verdad: ya no se puede modificar, y solo se borra con un aviso (pensado para pruebas).',
       'Emite cuando la factura esté lista para mandarla al cliente.',
     ],
     pantallas: ['facturas'],
@@ -272,7 +272,6 @@ module.exports = [
       'Al pulsar «Emitir», Facto pide confirmación y entonces:',
       '- Le asigna el siguiente número de la serie (por ejemplo F2026-0007).',
       '- Guarda una copia fija de los datos del cliente y los tuyos: si después editas el cliente, la factura no cambia.',
-      '- Crea el registro Verifactu con su huella y el QR tributario del PDF.',
       'Para poder emitir, la factura necesita al menos una línea, un cliente con identificación fiscal válida, una fecha de emisión que no sea futura y que no sea anterior a la de la última factura emitida en esa serie.',
       'Una vez emitida no se puede modificar ni borrar. Si tiene un error, se corrige con una factura rectificativa.',
     ],
@@ -295,8 +294,9 @@ module.exports = [
     titulo: 'Borrar o eliminar una factura',
     preguntas: ['¿Cómo borro una factura?', 'Eliminar una factura', 'Solo se pueden borrar los borradores', 'He hecho una factura duplicada por error', 'Quitar una factura del listado'],
     respuesta: [
-      'Solo se pueden borrar los borradores: ábrelo y pulsa «Eliminar borrador».',
-      'Una factura emitida no se puede borrar nunca, porque rompería la numeración correlativa y la cadena de registros Verifactu. Si sobra o está mal, anúlala con una factura rectificativa por el importe total.',
+      'Un borrador se borra desde su ficha con «Eliminar borrador».',
+      'Una factura o un albarán emitidos también tienen un botón «Eliminar», pero úsalo solo con documentos de prueba: Facto te avisa antes de borrar porque rompe la numeración correlativa y el registro Verifactu, y no se puede deshacer. Una factura que tenga una rectificativa no se puede borrar hasta que borres la rectificativa.',
+      'Con una factura real que sobra o está mal, no la borres: anúlala con una factura rectificativa por el importe total.',
     ],
     pantallas: ['facturas'],
   },
@@ -339,7 +339,7 @@ module.exports = [
     titulo: 'Tipos de rectificativa: R1 o R4',
     preguntas: ['¿Qué es R1 y R4?', '¿Qué tipo de corrección elijo?', 'Diferencia entre error fundado en derecho y corrección general', 'Rectificativa por devolución, ¿qué tipo es?', '¿Qué es una factura R2 o R3?'],
     respuesta: [
-      'El tipo dice por qué se rectifica, y se envía así a Verifactu:',
+      'El tipo dice por qué se rectifica:',
       '- R1, «error fundado en derecho»: errores en datos legales (NIF, tipo de IVA aplicado, régimen…) y los casos del art. 80 Uno, Dos y Seis de la Ley del IVA. El 80.Dos incluye operaciones que quedan sin efecto y descuentos o devoluciones posteriores a la factura.',
       '- R4, «corrección general»: el resto de errores, como importes o conceptos mal puestos.',
       'R2 (concurso de acreedores) y R3 (créditos incobrables) son casos especiales que Facto no ofrece. Si estás en uno de ellos, habla con tu gestor.',
@@ -385,6 +385,19 @@ module.exports = [
     ],
     ir: [['Configuración → Series', '#/configuracion?seccion=series']],
     pantallas: ['configuracion', 'facturas'],
+  },
+  {
+    id: 'formato-numeracion',
+    titulo: 'Cambiar el formato del número y la dirección de entrega',
+    preguntas: ['¿Cómo cambio el formato del número de factura?', 'Quitar el año del número de factura', 'Empezar la numeración en otro número', 'Cambiar el último número usado de una serie', 'Poner una dirección de entrega en el albarán', 'Dónde pongo la dirección de entrega', 'Descuento por pronto pago en una factura'],
+    respuesta: [
+      'En Configuración → Series puedes cambiar, para cada serie, el «Formato» del número y el «Último número usado». Debajo ves un ejemplo del siguiente número.',
+      'El formato combina texto con estos marcadores: {PREFIJO}, {AAAA} (año con 4 cifras), {AA} (año con 2 cifras) y {N:4} (el contador, con las cifras que quieras, de 1 a 8). Hace falta un solo contador y el año, que reinicia la cuenta cada 1 de enero. Por ejemplo, {PREFIJO}{AA}/{N:3} da F26/001.',
+      'La dirección de entrega se escribe en el bloque «Entrega» del editor y sale en el PDF dentro del recuadro del cliente. El «Dto. pronto pago %» está en «Pago y notas».',
+    ],
+    ir: [['Configuración → Series', '#/configuracion?seccion=series']],
+    fiscal: true,
+    pantallas: ['configuracion', 'facturas', 'albaranes'],
   },
   {
     id: 'error-fecha-anterior',
@@ -536,7 +549,7 @@ module.exports = [
       '- Descripción de lo vendido, con cantidades, precios y descuentos.',
       '- Base imponible, tipo de IVA y cuota de cada tipo, y el total.',
       '- Si no lleva IVA, la mención del motivo (exenta, inversión del sujeto pasivo…).',
-      'Facto pone todo esto automáticamente en el PDF, además del QR tributario, la forma de pago y el vencimiento.',
+      'Facto pone todo esto automáticamente en el PDF, además de la forma de pago y el vencimiento.',
     ],
     fiscal: true,
   },
@@ -861,6 +874,19 @@ module.exports = [
       'El albarán emitido indica si está «Pendiente de facturar» o «Facturado». Luego lo conviertes en factura, solo o junto con otros del mismo cliente.',
     ],
     ir: [['Nuevo albarán', '#/albaranes/nuevo']],
+    pantallas: ['albaranes'],
+  },
+  {
+    id: 'importar-albaran-escaneado',
+    titulo: 'Importar un albarán escrito a mano',
+    preguntas: ['¿Puedo importar un albarán escrito a mano?', 'Pasar una foto de un albarán a Facto', 'Leer un albarán escaneado', 'Importar albarán escaneado', 'Albarán de papel a Facto', 'Leer la letra de un albarán'],
+    respuesta: [
+      'En Albaranes pulsa «Importar albarán escaneado», elige la foto o el escaneo del albarán (JPG, PNG o WebP) y espera: leerlo tarda unos 30 segundos. Funciona sin internet.',
+      'Facto propone el cliente, la fecha, la dirección de entrega y las cantidades y precios de cada línea, con un recorte de lo escrito al lado para que lo compares. Lo dudoso sale marcado como «Revisar».',
+      'Revisa siempre todo antes de crear el borrador: la letra a mano se puede leer mal. Se crea un borrador de albarán, nunca se emite solo.',
+      'Solo funciona con el formulario de albarán impreso de José M.ª Medranda. La foto tiene que verse entera, derecha y con buena luz.',
+    ],
+    ir: [['Importar albarán escaneado', '#/albaranes/importar']],
     pantallas: ['albaranes'],
   },
   {
@@ -1441,10 +1467,9 @@ module.exports = [
     preguntas: ['¿Facto presenta la declaración?', '¿Se envían mis facturas a Hacienda?', '¿Facto se conecta con la Agencia Tributaria?', 'Presentar el 303 desde Facto', '¿Presenta Facto el IVA por mí?', '¿Hace Facto mis declaraciones?', '¿Comunica Facto algo a la Agencia Tributaria?'],
     respuesta: [
       'No. Facto no presenta ningún modelo ni envía tus facturas a Hacienda. Sus informes son para que hagas tú la declaración o se los pases a tu gestor.',
-      'Los registros Verifactu tampoco se envían todavía: se guardan en tu ordenador hasta que se active el envío, antes de la fecha en que sea obligatorio.',
     ],
     fiscal: true,
-    pantallas: ['informes', 'verifactu'],
+    pantallas: ['informes'],
   },
   {
     id: 'facturado',
@@ -1457,66 +1482,6 @@ module.exports = [
     ir: [['Ir a Inicio', '#/inicio'], ['Libro de facturas', '#/informes/libro']],
     pantallas: ['inicio', 'informes'],
     consulta: 'facturado',
-  },
-
-  // ───────────────────────── Verifactu ─────────────────────────
-  {
-    id: 'verifactu',
-    titulo: 'Qué es Verifactu',
-    preguntas: ['¿Qué es Verifactu?', '¿Qué es la ley antifraude?', 'VeriFactu explicado', '¿Facto cumple Verifactu?', 'Sistema de facturación verificable'],
-    respuesta: [
-      'Verifactu es el sistema de la Agencia Tributaria para que los programas de facturación no permitan manipular facturas (RD 1007/2023, conocido como «ley antifraude»). Cada factura emitida genera un registro con una huella digital encadenada a la anterior, y el PDF lleva un QR con el que tu cliente puede cotejarla en la AEAT.',
-      'Facto ya hace la primera parte: registros inalterables con huella encadenada, QR tributario en las facturas y facturas que no se pueden modificar ni borrar una vez emitidas.',
-      'Falta el envío de los registros a la AEAT, que se añadirá a Facto antes de la fecha en que sea obligatorio.',
-    ],
-    ir: [['Registros Verifactu', '#/verifactu']],
-    fiscal: true,
-    pantallas: ['verifactu', 'informes'],
-  },
-  {
-    id: 'verifactu-fechas',
-    titulo: 'Cuándo es obligatorio Verifactu',
-    preguntas: ['¿Cuándo es obligatorio Verifactu?', '¿Desde cuándo tengo que usar Verifactu?', 'Fecha Verifactu autónomos', 'Plazo para adaptarse a la ley antifraude'],
-    respuesta: [
-      'Con la normativa vigente cuando se escribió esta ayuda: desde el 1 de enero de 2027 para las sociedades y desde el 1 de julio de 2027 para el resto, incluidos los autónomos.',
-      'Las fechas ya se han retrasado varias veces: compruébalas en la web de la Agencia Tributaria. Facto completará el envío a la AEAT antes de que sea obligatorio.',
-    ],
-    fiscal: true,
-    pantallas: ['verifactu'],
-  },
-  {
-    id: 'qr-tributario',
-    titulo: 'El QR de las facturas',
-    preguntas: ['¿Qué es el QR de la factura?', 'QR tributario', '¿Para qué sirve el código QR?', 'El QR no funciona al escanearlo', 'Mi cliente escanea el QR y no sale la factura'],
-    respuesta: [
-      'El QR tributario sale arriba en las facturas y rectificativas emitidas (no en borradores, presupuestos, proformas ni albaranes). Al escanearlo se abre la web de cotejo de la AEAT con tu NIF, el número, la fecha y el importe de la factura.',
-      'Mientras Facto no envíe los registros a la AEAT, la web de cotejo no encontrará la factura. Es normal. Además, por defecto el QR apunta al entorno de pruebas de la AEAT (Configuración → Verifactu).',
-    ],
-    ir: [['Configuración → Verifactu', '#/configuracion?seccion=verifactu']],
-    pantallas: ['verifactu', 'facturas', 'configuracion'],
-  },
-  {
-    id: 'verifactu-entorno',
-    titulo: 'Entorno de Verifactu: pruebas o producción',
-    preguntas: ['¿Pongo pruebas o producción?', 'Entorno del QR', '¿Qué es el entorno de pruebas de Verifactu?', 'Cambiar a producción'],
-    respuesta: [
-      'En Configuración → Verifactu eliges a qué web de la AEAT apunta el QR de tus facturas: la de pruebas o la real (producción).',
-      'Déjalo en «Pruebas» mientras pruebas Facto. Cuando factures de verdad, ponlo en «Producción». Solo cambia la dirección del QR de las facturas: no se envía nada a Hacienda en ningún caso.',
-    ],
-    ir: [['Configuración → Verifactu', '#/configuracion?seccion=verifactu']],
-    fiscal: true,
-    pantallas: ['configuracion', 'verifactu'],
-  },
-  {
-    id: 'verificar-cadena',
-    titulo: 'Verificar la cadena de registros',
-    preguntas: ['¿Qué hace verificar cadena?', 'La cadena de registros está rota', 'Registros Verifactu', 'Comprobar que no se han modificado las facturas', 'Huella de los registros'],
-    respuesta: [
-      'En Informes → Registros Verifactu ves un registro por cada factura emitida, con su huella. «Verificar cadena» recalcula todas las huellas y comprueba que ningún registro se ha alterado ni falta.',
-      'Si sale «correcta», todo está bien. Si sale «rota», marca el primer registro con problemas: eso solo pasa si alguien ha modificado el archivo de datos fuera de Facto. No intentes arreglarlo a mano: guarda una copia y consulta con soporte. Si tienes una copia de seguridad anterior al problema, también puede servir.',
-    ],
-    ir: [['Registros Verifactu', '#/verifactu']],
-    pantallas: ['verifactu'],
   },
 
   // ───────────────────────── Copias de seguridad ─────────────────────────

@@ -6,9 +6,9 @@ const ULTIMO_DIA = { 1: '03-31', 2: '06-30', 3: '09-30', 4: '12-31', 0: '12-31' 
 const PRIMER_DIA = { 1: '01-01', 2: '04-01', 3: '07-01', 4: '10-01', 0: '01-01' };
 const e2 = (c) => `${aEuros(c)} €`;
 
-// Pestañas comunes a las tres pantallas de informes (la de Verifactu vive en otra ruta).
+// Pestañas comunes a las pantallas de informes.
 export const pestanasInformes = (actual) => el('nav', { className: 'pestanas', 'aria-label': 'Informes' },
-  [['libro', 'Libro de facturas', '#/informes/libro'], ['trimestral', 'Resumen trimestral', '#/informes/trimestral'], ['verifactu', 'Registros Verifactu', '#/verifactu']]
+  [['libro', 'Libro de facturas', '#/informes/libro'], ['trimestral', 'Resumen trimestral', '#/informes/trimestral']]
     .map(([id, texto, href]) => el('a', { href, ...(id === actual && { 'aria-current': 'page' }) }, texto)));
 
 const anios = () => {

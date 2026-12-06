@@ -1,5 +1,17 @@
 const Database = require('better-sqlite3');
 
+// Triggers que impiden borrar; documentos.borrar(forzar) los quita y los recrea con este mismo SQL.
+const TRIGGERS = {
+  documentos_emitidos_no_delete: `CREATE TRIGGER documentos_emitidos_no_delete BEFORE DELETE ON documentos
+  WHEN OLD.estado = 'emitida' AND OLD.tipo IN ('factura','rectificativa')
+  BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede borrar.'); END;`,
+  lineas_emitidas_no_delete: `CREATE TRIGGER lineas_emitidas_no_delete BEFORE DELETE ON lineas
+  WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = OLD.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
+  BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;`,
+  registros_no_delete: `CREATE TRIGGER registros_no_delete BEFORE DELETE ON registros_facturacion
+  BEGIN SELECT RAISE(ABORT, 'Los registros de facturación son inalterables.'); END;`,
+};
+
 // Cada migración es un script SQL; el índice + 1 es la versión (PRAGMA user_version).
 // Nunca se edita una migración ya publicada: se añade otra al final.
 const MIGRACIONES = [
@@ -91,18 +103,14 @@ const MIGRACIONES = [
   CREATE TRIGGER documentos_emitidos_no_update BEFORE UPDATE ON documentos
   WHEN OLD.estado = 'emitida' AND OLD.tipo IN ('factura','rectificativa')
   BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;
-  CREATE TRIGGER documentos_emitidos_no_delete BEFORE DELETE ON documentos
-  WHEN OLD.estado = 'emitida' AND OLD.tipo IN ('factura','rectificativa')
-  BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede borrar.'); END;
+  ${TRIGGERS.documentos_emitidos_no_delete}
   CREATE TRIGGER lineas_emitidas_no_insert BEFORE INSERT ON lineas
   WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = NEW.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
   BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;
   CREATE TRIGGER lineas_emitidas_no_update BEFORE UPDATE ON lineas
   WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = OLD.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
   BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;
-  CREATE TRIGGER lineas_emitidas_no_delete BEFORE DELETE ON lineas
-  WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = OLD.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
-  BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;`,
+  ${TRIGGERS.lineas_emitidas_no_delete}`,
   `CREATE TABLE registros_facturacion (
     id INTEGER PRIMARY KEY,
     documento_id INTEGER NOT NULL REFERENCES documentos(id),
@@ -128,8 +136,7 @@ const MIGRACIONES = [
     OR NEW.huella_anterior IS NOT OLD.huella_anterior OR NEW.huella IS NOT OLD.huella OR NEW.fecha_hora_huso IS NOT OLD.fecha_hora_huso
     OR NEW.payload IS NOT OLD.payload
   BEGIN SELECT RAISE(ABORT, 'Los registros de facturación son inalterables.'); END;
-  CREATE TRIGGER registros_no_delete BEFORE DELETE ON registros_facturacion
-  BEGIN SELECT RAISE(ABORT, 'Los registros de facturación son inalterables.'); END;`,
+  ${TRIGGERS.registros_no_delete}`,
   `CREATE TABLE cobros (
     id INTEGER PRIMARY KEY,
     documento_id INTEGER NOT NULL REFERENCES documentos(id),
@@ -225,18 +232,18 @@ const MIGRACIONES = [
   CREATE TRIGGER documentos_emitidos_no_update BEFORE UPDATE ON documentos
   WHEN OLD.estado = 'emitida' AND OLD.tipo IN ('factura','rectificativa')
   BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;
-  CREATE TRIGGER documentos_emitidos_no_delete BEFORE DELETE ON documentos
-  WHEN OLD.estado = 'emitida' AND OLD.tipo IN ('factura','rectificativa')
-  BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede borrar.'); END;
+  ${TRIGGERS.documentos_emitidos_no_delete}
   CREATE TRIGGER lineas_emitidas_no_insert BEFORE INSERT ON lineas
   WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = NEW.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
   BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;
   CREATE TRIGGER lineas_emitidas_no_update BEFORE UPDATE ON lineas
   WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = OLD.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
   BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;
-  CREATE TRIGGER lineas_emitidas_no_delete BEFORE DELETE ON lineas
-  WHEN EXISTS (SELECT 1 FROM documentos d WHERE d.id = OLD.documento_id AND d.estado = 'emitida' AND d.tipo IN ('factura','rectificativa'))
-  BEGIN SELECT RAISE(ABORT, 'Una factura emitida no se puede modificar.'); END;`,
+  ${TRIGGERS.lineas_emitidas_no_delete}`,
+  // 10: dirección de entrega, descuento por pronto pago y formato de numeración configurable.
+  `ALTER TABLE documentos ADD COLUMN direccion_entrega TEXT NOT NULL DEFAULT '';
+  ALTER TABLE documentos ADD COLUMN descuento_pp_pct REAL NOT NULL DEFAULT 0;
+  ALTER TABLE series ADD COLUMN formato TEXT NOT NULL DEFAULT '{PREFIJO}{AAAA}-{N:4}';`,
 ];
 
 function abrir(ruta = ':memory:') {
@@ -267,4 +274,4 @@ function migrar(db) {
   }
 }
 
-module.exports = { abrir, migrar, MIGRACIONES };
+module.exports = { abrir, migrar, MIGRACIONES, TRIGGERS };

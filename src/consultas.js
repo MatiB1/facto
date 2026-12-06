@@ -232,8 +232,8 @@ const CONSULTAS = {
       const anio = Number(hoy.slice(0, 4));
       const filas = series.listar(db).filter((x) => x.tipo === 'factura').map((x) => {
         const ultimo = db.prepare('SELECT ultimo FROM contadores WHERE serie_id = ? AND anio = ?').get(x.id, anio)?.ultimo ?? 0;
-        const siguiente = `${x.prefijo}${anio}-${String(ultimo + 1).padStart(4, '0')}`;
-        return { texto: `${x.nombre} (${x.prefijo})`, detalle: ultimo ? `última: ${x.prefijo}${anio}-${String(ultimo).padStart(4, '0')} · siguiente: ${siguiente} · ${plural(ultimo, 'emitida', 'emitidas')} en ${anio}` : `sin emitir en ${anio} · siguiente: ${siguiente}`, ruta: '#/facturas', siguiente };
+        const siguiente = series.formatear(x.formato, x.prefijo, anio, ultimo + 1);
+        return { texto: `${x.nombre} (${x.prefijo})`, detalle: ultimo ? `última: ${series.formatear(x.formato, x.prefijo, anio, ultimo)} · siguiente: ${siguiente} · ${plural(ultimo, 'emitida', 'emitidas')} en ${anio}` : `sin emitir en ${anio} · siguiente: ${siguiente}`, ruta: '#/facturas', siguiente };
       });
       const [una] = filas;
       return resultado({

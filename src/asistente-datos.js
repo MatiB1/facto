@@ -11,13 +11,16 @@ const fechas = require('./fechas');
 const RUTA = /^#\/(clientes|facturas|presupuestos|albaranes|proformas)\/(\d+)(?:[?].*)?$/;
 const NUEVO = /^#\/(?:facturas|presupuestos|albaranes|proformas)\/nuevo$/;
 
+// Números emitidos reales: las series pueden tener cualquier formato, así que se reconocen comparando con ellos.
+const numerosDe = (db) => db.prepare('SELECT numero FROM documentos WHERE numero IS NOT NULL').pluck().all();
+
 // Valida lo que manda el renderer: ids enteros que existan, ruta con el patrón esperado y número normalizado.
 function validarOpciones(db, op) {
   const o = op && typeof op === 'object' ? op : {};
   const r = {};
   if (typeof o.id === 'string') r.id = o.id.slice(0, 100);
   if (Number.isInteger(o.cliente_id) && clientesDb.obtener(db, o.cliente_id)) r.cliente_id = o.cliente_id;
-  if (typeof o.numero === 'string' && entidades.numeroDocumento(o.numero)) r.numero = entidades.numeroDocumento(o.numero);
+  if (typeof o.numero === 'string' && entidades.numeroDocumento(o.numero, numerosDe(db))) r.numero = entidades.numeroDocumento(o.numero, numerosDe(db));
   const m = typeof o.ruta === 'string' ? o.ruta.match(RUTA) : null;
   if (m && db.prepare(`SELECT 1 FROM ${m[1] === 'clientes' ? 'clientes' : 'documentos'} WHERE id = ?`).get(Number(m[2]))) r.ruta = `#/${m[1]}/${Number(m[2])}`;
   const p = o.pendiente;
@@ -40,9 +43,9 @@ const recientes = (db) => db.prepare(`SELECT c.id, c.nombre FROM clientes c LEFT
 const fichasDe = (lista) => lista.map(({ id, nombre }) => ({ id, titulo: nombre }));
 
 // Periodo, número y clientes de la pregunta, y el texto que se busca (cliente → «el cliente», número → «la factura»; el periodo se deja).
-function extraer(texto, lista, hoy) {
+function extraer(texto, lista, hoy, numeros) {
   // Si ya dice «presupuesto P2026-0003», el número se quita sin más; si no, pasa a ser «la factura».
-  const t = entidades.sinNumero(texto, (antes) => (/(factura|presupuesto|albaran|proforma|rectificativa|abono)\s*$/.test(normalizar(antes)) ? ' ' : ' la factura '));
+  const t = entidades.sinNumero(texto, (antes) => (/(factura|presupuesto|albaran|proforma|rectificativa|abono)\s*$/.test(normalizar(antes)) ? ' ' : ' la factura '), numeros);
   const cl = entidades.clientes(t, lista);
   // La sustitución se hace sobre el texto original: el modelo distingue «año» de «ano».
   const crudas = t.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -51,7 +54,7 @@ function extraer(texto, lista, hoy) {
   const n = normalizar(t);
   // `tipo` (de qué se habla: clientes, facturas…) solo cuenta como dato de la pregunta si es un «cuántos…»; `cuantos`, si la pregunta empieza así.
   return { base: t, busqueda, tipo: entidades.tipo(t), cuenta: /(^| )(cuantos|cuantas|numero de|total de|cantidad de|recuento)( |$)/.test(n), cuantos: /^(cuantos|cuantas)( |$)/.test(n), plural: /(^| )(clientes|mis clientes)( |$)/.test(n),
-    numero: entidades.numeroDocumento(texto), periodo: entidades.periodo(t, hoy), cl: { parciales: [], ...cl }, cliente_id: cl.encontrados.length === 1 ? cl.encontrados[0].id : null };
+    numero: entidades.numeroDocumento(texto, numeros), periodo: entidades.periodo(t, hoy), cl: { parciales: [], ...cl }, cliente_id: cl.encontrados.length === 1 ? cl.encontrados[0].id : null };
 }
 
 // Responde a una pregunta del usuario. `motor` es el de asistente.crear(); `op` ya pasó por validarOpciones.
@@ -59,7 +62,8 @@ function extraer(texto, lista, hoy) {
 async function preguntar(motor, db, texto, pantalla, op = {}, { hoy = fechas.hoy(), deps } = {}) {
   const limpio = typeof texto === 'string' ? texto.trim().slice(0, 500) : '';
   const lista = db.prepare('SELECT id, nombre, nif FROM clientes').all(); // shortcut: la lista entera en cada pregunta (ver entidades.clientes)
-  const e = extraer(limpio, lista, hoy);
+  const numeros = numerosDe(db);
+  const e = extraer(limpio, lista, hoy, numeros);
   const doc = op.ruta?.match(/^#\/(?!clientes)\w+\/(\d+)$/);
   const cli = op.ruta?.match(/^#\/clientes\/(\d+)$/);
   const ruta = { cliente: cli ? Number(cli[1]) : null, documento: doc ? Number(doc[1]) : null };
@@ -70,7 +74,7 @@ async function preguntar(motor, db, texto, pantalla, op = {}, { hoy = fechas.hoy
   if (p && limpio && (p.slot === 'cliente_id' ? e.cliente_id : e.numero)) {
     const r = motor.mostrar(p.id);
     if (r.respuestas[0]?.consulta) {
-      const antes = extraer(p.texto, lista, hoy);
+      const antes = extraer(p.texto, lista, hoy, numeros);
       return resolver(r, { ...antes, numero: e.numero ?? antes.numero, cliente_id: e.cliente_id ?? antes.cliente_id, cl: { encontrados: [], parciales: [] } });
     }
   }

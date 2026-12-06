@@ -5,11 +5,11 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 const DOMINIOS = {
   config: ['obtener', 'guardar', 'guardarAjustes', 'vistaPrevia', 'verEjemploPdf'],
   verifactu: ['listar', 'verificar'],
-  series: ['listar', 'crear'],
+  series: ['listar', 'crear', 'actualizar'],
   clientes: ['listar', 'obtener', 'guardar', 'borrar', 'importar', 'plantilla'],
   productos: ['listar', 'obtener', 'guardar', 'borrar'],
   regimenes: ['listar'],
-  documentos: ['nuevo', 'obtener', 'guardar', 'borrar', 'emitir', 'duplicar', 'listar', 'calcular', 'verPdf', 'guardarPdf', 'rectificar', 'convertir', 'facturarAlbaranes', 'estadoPresupuesto'],
+  documentos: ['nuevo', 'obtener', 'guardar', 'borrar', 'emitir', 'duplicar', 'listar', 'calcular', 'verPdf', 'guardarPdf', 'rectificar', 'convertir', 'facturarAlbaranes', 'leerAlbaranFoto', 'estadoPresupuesto'],
   cobros: ['resumen', 'listar', 'registrar', 'marcarCobrada', 'borrar', 'pendientes'],
   inicio: ['resumen'],
   asistente: ['preguntar', 'sugerencias'],

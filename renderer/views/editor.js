@@ -23,7 +23,7 @@ export async function editor(contenedor, def, id, query) {
   const raiz = el('div');
   contenedor.append(raiz);
   const cargar = async (idDoc = id) => {
-    const [regimenes, series, { emisor, defectos }] = await Promise.all([window.api.regimenes.listar(), window.api.series.listar(), window.api.config.obtener()]);
+    const [regimenes, series, { emisor, defectos, ajustes }] = await Promise.all([window.api.regimenes.listar(), window.api.series.listar(), window.api.config.obtener()]);
     let rec = null;
     let doc;
     if (def.plantilla) {
@@ -38,7 +38,7 @@ export async function editor(contenedor, def, id, query) {
       raiz.replaceChildren(el('div', { className: 'error', role: 'alert' }, el('h2', {}, icono('alerta'), 'No encontrado'), el('p', {}, 'Este documento no existe o se ha borrado.')));
       return;
     }
-    raiz.replaceChildren(await construir({ contenedor, def, doc, rec, regimenes, series, emisor, defectos, recargar: cargar }));
+    raiz.replaceChildren(await construir({ contenedor, def, doc, rec, regimenes, series, emisor, defectos, ajustes, recargar: cargar }));
   };
   await cargar();
 }
@@ -56,9 +56,10 @@ function bloquear(nodo) {
 const botonIcono = (texto, nombreIcono, props) =>
   el('button', { type: 'button', 'data-solo-icono': '', ...props }, icono(nombreIcono), el('span', { className: 'visualmente-oculto' }, texto));
 
-async function construir({ contenedor, def, doc, rec, regimenes, series, emisor, defectos, recargar }) {
+async function construir({ contenedor, def, doc, rec, regimenes, series, emisor, defectos, ajustes, recargar }) {
   const esPlantilla = !!def.plantilla;
   const emitida = doc.estado === 'emitida';
+  const esAlbaran = doc.tipo === 'albaran';
   const esRectificativa = doc.tipo === 'rectificativa';
   const mensajes = el('div');
   let cliente = emitida && doc.cliente_snapshot ? doc.cliente_snapshot : doc.cliente_id ? await window.api.clientes.obtener(doc.cliente_id) : null;
@@ -128,7 +129,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       el('td', {}, !emitida && el('div', { className: 'barra-acciones' },
         botonIcono('Subir', 'arriba', { 'data-orden': '', onclick: (ev) => mover(tr, ev, () => tr.previousElementSibling?.before(tr)) }),
         botonIcono('Bajar', 'abajo', { 'data-orden': '', onclick: (ev) => mover(tr, ev, () => tr.nextElementSibling?.after(tr)) }))),
-      el('td', {}, entrada('descripcion', l.descripcion ?? '', 'Concepto', { required: true })),
+      el('td', {}, entrada('descripcion', l.descripcion ?? '', 'Concepto', { required: true, ...(esAlbaran && { autocomplete: 'off' }) })),
       celdaNum('cantidad', String(l.cantidad ?? 1).replace('.', ','), 'Cantidad'),
       celdaNum('precio', l.precio_unitario == null ? '' : aTextoEditable(l.precio_unitario), 'Precio unidad'),
       celdaNum('descuento', String(l.descuento_pct ?? 0).replace('.', ','), 'Descuento %'),
@@ -136,8 +137,11 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       el('td', num, el('strong', { className: 'base' }, l.base == null ? '' : `${aEuros(l.base)} €`)),
       el('td', {}, !emitida && botonIcono('Quitar línea', 'papelera', { 'data-variante': 'peligro', onclick: () => { tr.remove(); cambioLineas(); } })));
     if (l.producto_id) tr.dataset.producto = l.producto_id;
+    if (esAlbaran) tr.querySelector('[name=descripcion]').setAttribute('list', 'productos-albaran');
     return tr;
   };
+  // Albarán: los productos de la plantilla de albarán se sugieren al escribir el concepto (atributo `list`: la propiedad es de solo lectura).
+  const sugerencias = el('datalist', { id: 'productos-albaran' }, ajustes.plantilla_albaran.columnas.flat().flatMap((fam) => fam.productos).map((p) => el('option', { value: p })));
   tbody.append(...doc.lineas.map(filaLinea));
   const anadirLinea = (l) => { tbody.append(filaLinea(l)); aplicarRegimen(); cambioLineas(); };
   const productos = emitida ? [] : await window.api.productos.listar({});
@@ -160,6 +164,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       fecha_operacion: f.fecha_operacion?.value || null, fecha_vencimiento: f.fecha_vencimiento?.value || null,
       cliente_id: Number(f.cliente_id.value) || null, regimen: f.regimen.value, apartado_exencion: Number(f.apartado_exencion.value) || null,
       irpf_pct: Number(f.irpf_pct.value), forma_pago: f.forma_pago.value, notas: f.notas.value,
+      direccion_entrega: f.direccion_entrega?.value ?? '', descuento_pp_pct: decimal(f.descuento_pp_pct?.value ?? ''),
       rectifica_id: doc.rectifica_id, tipo_rectificativa: f.tipo_rectificativa?.value || null, motivo: f.motivo?.value ?? null,
       origen_id: doc.origen_id, recurrente_id: doc.recurrente_id, lineas: leerLineas(),
     };
@@ -171,7 +176,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       id: rec?.id, nombre: f.nombre.value, cliente_id: d.cliente_id, serie_id: d.serie_id, periodicidad: f.periodicidad.value,
       dia_del_mes: Number(f.dia_del_mes.value), fecha_inicio: f.fecha_inicio.value, fecha_fin: f.fecha_fin.value || null, modo: f.modo.value,
       enviar_email: f.enviar_email.checked, activa: f.activa.checked,
-      plantilla: { regimen: d.regimen, apartado_exencion: d.apartado_exencion, irpf_pct: d.irpf_pct, forma_pago: d.forma_pago, notas: d.notas, lineas: d.lineas },
+      plantilla: { regimen: d.regimen, apartado_exencion: d.apartado_exencion, irpf_pct: d.irpf_pct, forma_pago: d.forma_pago, notas: d.notas, direccion_entrega: d.direccion_entrega, descuento_pp_pct: d.descuento_pp_pct, lineas: d.lineas },
     };
   };
   const pintarTotales = (r) => {
@@ -179,6 +184,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
     const dato = (t, v, nivel) => [el('dt', nivel ? { 'data-nivel': nivel } : {}, t), el('dd', {}, v)];
     rellenar(zonaTotales,
       el('dl', { className: 'totals' }, [
+        r.descuento_pp > 0 && [dato('Sumas', `${aEuros(r.sumas)} €`), dato(`Dto. pronto pago (${decimal(form.elements.descuento_pp_pct.value)} %)`, `${aEuros(-r.descuento_pp)} €`)],
         dato('Base imponible', `${aEuros(r.base)} €`),
         r.desglose.filter((g) => g.tipo_iva > 0).map((g) => dato(`IVA ${g.tipo_iva} % sobre ${aEuros(g.base)} €`, `${aEuros(g.cuota)} €`, '2')),
         r.cuota_re ? dato('Recargo de equivalencia', `${aEuros(r.cuota_re)} €`) : null,
@@ -253,6 +259,8 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       campoOpciones('Tipo de corrección', 'tipo_rectificativa', RECTIFICATIVAS, doc.tipo_rectificativa ?? 'R1'),
       campoArea('Motivo de la corrección', 'motivo', { value: f('motivo'), required: true, rows: 2 }, 'Aparecerá en la factura'))),
     el('fieldset', { id: 'cli' }, el('legend', {}, 'Cliente'), hiddenCliente, zonaCliente),
+    bloq(el('fieldset', {}, el('legend', {}, 'Entrega'),
+      campoArea('Dirección de entrega', 'direccion_entrega', { value: f('direccion_entrega'), rows: 2 }, 'Opcional. Si la dejas vacía, no sale en el PDF.'))),
     !esPlantilla && bloq(el('fieldset', {}, el('legend', {}, 'Serie y fechas'),
       el('div', { className: 'rejilla-campos', 'data-ayuda': 'debajo' },
         campoSelect('Serie', 'serie_id', seriesDelTipo, doc.serie_id),
@@ -279,7 +287,8 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
           campoSelect('Retención IRPF', 'irpf_pct', IRPF, doc.irpf_pct),
           campo('Apartado del art. 20.Uno (opcional)', 'apartado_exencion', { type: 'number', min: 1, max: 30, value: f('apartado_exencion') }))))),
     bloq(el('fieldset', {}, el('legend', {}, 'Pago y notas'),
-      el('div', { className: 'rejilla-campos' }, campoSelect('Forma de pago', 'forma_pago', FORMAS_PAGO, doc.forma_pago, emisor?.iban && `IBAN: ${emisor.iban}`)),
+      el('div', { className: 'rejilla-campos' }, campoSelect('Forma de pago', 'forma_pago', FORMAS_PAGO, doc.forma_pago, emisor?.iban && `IBAN: ${emisor.iban}`),
+        campo('Dto. pronto pago %', 'descuento_pp_pct', { inputMode: 'decimal', 'data-num': '', value: String(doc.descuento_pp_pct ?? 0).replace('.', ',') }, 'Sobre todo el documento')),
       campoArea(['Notas ', el('small', {}, '(opcional)')], 'notas', { value: f('notas') }))));
 
   // --- Acciones del panel lateral ---
@@ -317,6 +326,16 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       texto: `Se borrará ${generoDoc} ${nombreDoc.toLowerCase()} en borrador${cliente ? ` para ${cliente.nombre}` : ''}${ultimoCalculo ? ` (${aEuros(ultimoCalculo.total)} €)` : ''}. No se puede deshacer.`,
     });
     if (ok && await intentar(mensajes, () => window.api.documentos.borrar(doc.id))) location.hash = `#/${def.ruta}`;
+  };
+  const borrarEmitido = async () => {
+    const ok = await confirmar({
+      titulo: '¡Cuidado! Vas a borrar un documento emitido', variante: 'peligro-principal', aceptar: 'Sí, borrar definitivamente',
+      cuerpo: [el('p', {}, el('strong', {}, `Se borrará ${generoDoc} ${nombreDoc.toLowerCase()} ${doc.numero}.`)),
+        el('ul', {}, el('li', {}, 'Úsalo solo con documentos de prueba, nunca con uno real.'),
+          el('li', {}, 'Se rompe la numeración correlativa (puede quedar un hueco) y la cadena del registro Verifactu.'),
+          el('li', {}, 'No se puede deshacer.'))],
+    });
+    if (ok && await intentar(mensajes, () => window.api.documentos.borrar(doc.id, { forzar: true }))) location.hash = `#/${def.ruta}`;
   };
   const verPdf = sutil('Ver PDF', 'ver', () => intentar(mensajes, () => window.api.documentos.verPdf(doc.id)));
   const guardarPdf = sutil('Guardar PDF', 'descargar', async () => {
@@ -376,7 +395,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
           } }, ic)),
         botonEmail),
       el('hr'),
-      grupo(verPdf, guardarPdf, duplicar, doc.tipo === 'factura' && boton('Rectificar', { 'data-variante': 'sutil', onclick: async () => {
+      grupo(verPdf, guardarPdf, duplicar, ['factura', 'rectificativa', 'albaran'].includes(doc.tipo) && boton('Eliminar', { 'data-variante': 'peligro', onclick: borrarEmitido }, 'papelera'), doc.tipo === 'factura' && boton('Rectificar', { 'data-variante': 'sutil', onclick: async () => {
         let r;
         if (await intentar(mensajes, async () => { r = await window.api.documentos.rectificar(doc.id); })) location.hash = `#/facturas/${r.id}`;
       } }, 'factura')),
@@ -416,15 +435,18 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
   actualizarOrden();
   aplicarRegimen();
   actualizarResumenImpuestos();
-  if (emitida) pintarTotales({ ...doc, mencion: '' });
+  if (emitida) {
+    const sumas = doc.lineas.reduce((t, l) => t + l.base, 0); // el documento guardado no trae `sumas`
+    pintarTotales({ ...doc, mencion: '', sumas, descuento_pp: sumas - doc.base });
+  }
   else if (!doc.id && cliente) await aplicarCliente();
   else await recalcular();
-  return el('div', {}, form, cobros?.dialogo, envio?.dialogo, alta.dialogo, catalogo.dialogo);
+  return el('div', {}, form, sugerencias, cobros?.dialogo, envio?.dialogo, alta.dialogo, catalogo.dialogo);
 }
 
 // Combobox de clientes: ↑/↓ mueven la opción activa, Enter elige, Escape cierra. La última opción crea un cliente nuevo.
 let contadorCombo = 0;
-function buscadorClientes({ alElegir, alCrear }) {
+export function buscadorClientes({ alElegir, alCrear }) {
   const id = `lista-clientes-${++contadorCombo}`;
   const lista = el('ul', { role: 'listbox', id, 'aria-label': 'Clientes encontrados', hidden: true });
   const buscador = campoBuscador('Buscar cliente', 'buscar_cliente', '', {
@@ -482,7 +504,7 @@ function buscadorClientes({ alElegir, alCrear }) {
 }
 
 // <dialog> con un alta mínima de cliente; el resto de datos se completan después en Clientes.
-function dialogoAltaRapida(alCrear) {
+export function dialogoAltaRapida(alCrear) {
   const errores = el('div');
   const d = dialogo({
     titulo: 'Nuevo cliente', subtitulo: 'Se añadirá al documento al guardarlo',

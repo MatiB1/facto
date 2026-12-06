@@ -48,7 +48,7 @@ test('los triggers impiden editar o borrar una factura emitida y sus líneas', (
   assert.throws(() => db.prepare('DELETE FROM lineas WHERE documento_id = ?').run(f.id), /no se puede modificar/);
   assert.throws(() => db.prepare("INSERT INTO lineas (documento_id, orden, descripcion, cantidad, precio_unitario, tipo_iva, base) VALUES (?, 9, 'x', 1, 1, 21, 1)").run(f.id), /no se puede modificar/);
   assert.throws(() => documentos.guardar(db, { ...f, lineas: f.lineas }), /Solo se pueden editar los borradores/);
-  assert.throws(() => documentos.borrar(db, f.id), /Solo se pueden borrar los borradores/);
+  assert.throws(() => documentos.borrar(db, f.id), /Este documento está emitido. Para borrarlo hay que confirmarlo./);
   assert.equal(documentos.obtener(db, f.id).lineas.length, 1);
 });
 
@@ -151,4 +151,117 @@ test('listar devuelve base, último envío y filtra por estado de cobro', () => 
   assert.deepEqual(documentos.listar(db, { estado_cobro: 'cobrada' }).map((d) => d.id), [cobrada.id]);
   const sinCobrar = ['pendiente', 'vencida'].flatMap((estado_cobro) => documentos.listar(db, { estado_cobro }).map((d) => d.id)); // cuál de las dos depende de la fecha de hoy
   assert.deepEqual(sinCobrar, [pendiente.id]);
+});
+
+test('el descuento por pronto pago y la dirección de entrega se guardan, se emiten y se copian al duplicar', () => {
+  const { db, borrador } = entorno();
+  const b = borrador('2026-11-10', { descuento_pp_pct: 10, direccion_entrega: '  Calle Sol 5, Sevilla ' });
+  assert.deepEqual([b.descuento_pp_pct, b.direccion_entrega, b.base, b.cuota_iva, b.retencion, b.total], [10, 'Calle Sol 5, Sevilla', 9000, 1890, 1350, 9540]);
+  const e = documentos.emitir(db, b.id, { hoy: '2030-01-01' });
+  assert.deepEqual([e.base, e.total, e.desglose[0].base], [9000, 9540, 9000]);
+  const copia = documentos.crearBorradorDesde(db, e.id);
+  assert.deepEqual([copia.descuento_pp_pct, copia.direccion_entrega, copia.total], [10, 'Calle Sol 5, Sevilla', 9540]);
+  assert.deepEqual(documentos.nuevo(db, 'factura'), { ...documentos.nuevo(db, 'factura'), direccion_entrega: '', descuento_pp_pct: 0 });
+  assert.throws(() => borrador('2026-11-10', { descuento_pp_pct: 101 }), /pronto pago/);
+});
+
+test('formato de numeración: series.actualizar cambia el formato y el contador; rechaza un siguiente número repetido', () => {
+  const { db, emitir } = entorno();
+  const hoy = { hoy: '2026-11-10' };
+  emitir('2026-11-01'); emitir('2026-11-02');
+  const serie = series.listar(db, hoy)[0];
+  assert.deepEqual([serie.formato, serie.ultimo], ['{PREFIJO}{AAAA}-{N:4}', 2]);
+  assert.throws(() => series.actualizar(db, serie.id, { formato: serie.formato, ultimo: 1 }, hoy), /F2026-0002.*ya existe/);
+  assert.deepEqual(series.listar(db, hoy)[0], serie); // sin cambios tras el rechazo
+  assert.throws(() => series.actualizar(db, serie.id, { formato: '{N:4}', ultimo: 1 }, hoy), /año/);
+  assert.throws(() => series.actualizar(db, serie.id, { formato: serie.formato, ultimo: -1 }, hoy), /último número/);
+  assert.throws(() => series.actualizar(db, 999, { formato: serie.formato, ultimo: 1 }, hoy), /no existe/);
+
+  series.actualizar(db, serie.id, { formato: '{PREFIJO}-{AA}/{N:3}', ultimo: 5 }, hoy);
+  assert.equal(series.listar(db, hoy)[0].ultimo, 5);
+  assert.equal(emitir('2026-11-10').numero, 'F-26/006');
+  assert.equal(series.listar(db, { hoy: '2027-01-05' })[0].ultimo, 0); // el contador es por año
+});
+
+test('series: crear y actualizar rechazan formatos que puedan chocar con otra serie; emitir avisa si el número ya existe', () => {
+  const { db, emitir } = entorno();
+  const hoy = { hoy: '2026-11-10' };
+  const fa = series.listar(db, hoy).find((s) => s.prefijo === 'F');
+  const b = series.crear(db, { tipo: 'factura', prefijo: 'B', nombre: 'Serie B' }, hoy); // F2026-0001 y B2026-0001 no chocan
+  series.actualizar(db, b.id, { formato: '{AAAA}-{N:4}', ultimo: 0 }, hoy);
+  assert.throws(() => series.actualizar(db, fa.id, { formato: '{AAAA}-{N:4}', ultimo: 0 }, hoy), /mismos números.*Serie B/);
+  assert.throws(() => series.actualizar(db, fa.id, { formato: '{AAAA}-{N:3}', ultimo: 0 }, hoy), /mismos números.*Serie B/); // 2026-1000 cabe en los dos
+  series.actualizar(db, fa.id, { formato: '{PREFIJO}{AAAA}/{N:3}', ultimo: 0 }, hoy);
+  series.actualizar(db, b.id, { formato: 'C{AAAA}-{N:4}', ultimo: 0 }, hoy); // otra serie con la C literal...
+  assert.throws(() => series.crear(db, { tipo: 'factura', prefijo: 'C', nombre: 'C' }, hoy), /mismos números.*Serie B/); // ...choca con el formato por defecto del prefijo C
+
+  assert.throws(() => series.actualizar(db, b.id, { formato: 'F{AAAA}/{N:3}', ultimo: 0 }, hoy), /mismos números.*Facturas/);
+});
+
+test('emitir: si el número ya existe en otra serie, mensaje en español en vez del error de SQLite', () => {
+  const { db, emitir } = entorno();
+  const b = series.crear(db, { tipo: 'factura', prefijo: 'B', nombre: 'Serie B' }, { hoy: '2026-11-10' });
+  emitir('2026-11-01'); // F2026-0001
+  db.prepare("UPDATE series SET formato = 'F{AAAA}-{N:4}' WHERE id = ?").run(b.id); // saltándose la comprobación de series
+  assert.throws(() => emitir('2026-11-02', { serie_id: b.id }), /El número F2026-0001 ya existe \(serie F\)\. Cambia el formato o el último número en Ajustes → Series\./);
+});
+
+test('borrar: un documento emitido exige forzar; el borrador sigue igual', () => {
+  const { db, borrador, emitir } = entorno();
+  const f = emitir('2026-11-10');
+  assert.throws(() => documentos.borrar(db, f.id, {}), /Este documento está emitido\. Para borrarlo hay que confirmarlo\./);
+  assert.throws(() => documentos.borrar(db, f.id, { forzar: false }), /confirmarlo/);
+  assert.ok(documentos.obtener(db, f.id));
+  documentos.borrar(db, borrador('2026-11-11').id);
+  assert.doesNotThrow(() => documentos.borrar(db, 99999, { forzar: true })); // inexistente: no hace nada
+});
+
+test('borrar forzado una factura emitida: quita cobros, envíos y registro; reutiliza el número; los triggers siguen activos', () => {
+  const { db, emitir } = entorno();
+  const f1 = emitir('2026-11-10');
+  const f2 = emitir('2026-11-11');
+  db.prepare("INSERT INTO cobros (documento_id, fecha, importe, metodo) VALUES (?, '2026-11-12', 500, 'efectivo')").run(f2.id);
+  db.prepare("INSERT INTO envios (documento_id, fecha, destinatario, asunto, cuerpo, estado) VALUES (?, '2026-11-12', 'a@b.es', 'x', 'y', 'ok')").run(f2.id);
+  const cuenta = (t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE documento_id = ?`).get(f2.id).n;
+  assert.deepEqual(['cobros', 'envios', 'registros_facturacion', 'lineas'].map(cuenta), [1, 1, 1, 1]);
+
+  documentos.borrar(db, f2.id, { forzar: true });
+  assert.equal(documentos.obtener(db, f2.id), null);
+  assert.deepEqual(['cobros', 'envios', 'registros_facturacion', 'lineas'].map(cuenta), [0, 0, 0, 0]);
+  assert.equal(db.prepare('SELECT ultimo FROM contadores WHERE serie_id = ?').get(f2.serie_id).ultimo, 1);
+  const f2bis = emitir('2026-11-11');
+  assert.equal(f2bis.numero, 'F2026-0002'); // el número se reutiliza
+
+  // No era el último: el contador no baja.
+  emitir('2026-11-12');
+  documentos.borrar(db, f1.id, { forzar: true });
+  assert.equal(db.prepare('SELECT ultimo FROM contadores WHERE serie_id = ?').get(f1.serie_id).ultimo, 3);
+
+  // Los triggers se recrearon: un borrado normal de otra emitida sigue fallando, y también el SQL directo.
+  assert.throws(() => documentos.borrar(db, f2bis.id), /confirmarlo/);
+  assert.throws(() => db.prepare('DELETE FROM documentos WHERE id = ?').run(f2bis.id), /no se puede borrar/);
+  assert.throws(() => db.prepare('DELETE FROM lineas WHERE documento_id = ?').run(f2bis.id), /no se puede modificar/);
+  assert.throws(() => db.prepare('DELETE FROM registros_facturacion').run(), /inalterables/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'trigger'").get().n, 7);
+});
+
+test('borrar forzado: si algo falla se deshace todo, incluido el cambio de triggers', () => {
+  const { db, emitir } = entorno();
+  const f = emitir('2026-11-10');
+  db.prepare("INSERT INTO documentos (tipo, serie_id, fecha_emision, cliente_id, origen_id, estado, numero) VALUES ('presupuesto', 3, '2026-11-11', ?, ?, 'emitida', 'X')").run(f.cliente_id, f.id);
+  assert.throws(() => documentos.borrar(db, f.id, { forzar: true }), /Borra antes la presupuesto X/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM registros_facturacion').get().n, 1);
+  assert.throws(() => db.prepare('DELETE FROM documentos WHERE id = ?').run(f.id), /no se puede borrar/);
+});
+
+test('borrar forzado se rechaza si una rectificativa referencia la factura', () => {
+  const { db, emitir } = entorno();
+  const f = emitir('2026-11-10');
+  const r = documentos.rectificar(db, f.id);
+  assert.throws(() => documentos.borrar(db, f.id, { forzar: true }), /Borra antes la rectificativa \(en borrador\)\./);
+  const re = documentos.emitir(db, documentos.guardar(db, { ...r, motivo: 'Error de precio' }).id, { hoy: '2030-01-01' });
+  assert.throws(() => documentos.borrar(db, f.id, { forzar: true }), new RegExp(`Borra antes la rectificativa ${re.numero}\\.`));
+  documentos.borrar(db, re.id, { forzar: true });
+  documentos.borrar(db, f.id, { forzar: true });
+  assert.equal(documentos.obtener(db, f.id), null);
 });

@@ -61,7 +61,7 @@ test('borrar el borrador devuelve los albaranes a pendiente; emitir la factura l
   const f2 = documentos.facturarAlbaranes(db, [a.id]);
   const emitida = documentos.emitir(db, f2.id, { hoy: '2030-01-01' });
   assert.equal(documentos.obtener(db, a.id).factura_numero, emitida.numero);
-  assert.throws(() => documentos.borrar(db, f2.id), /borradores/);
+  assert.throws(() => documentos.borrar(db, f2.id), /confirmarlo/);
   assert.throws(() => db.prepare('DELETE FROM documentos WHERE id = ?').run(f2.id), /no se puede borrar/);
   assert.equal(documentos.obtener(db, a.id).factura_id, f2.id);
 });
@@ -79,4 +79,29 @@ test('un albarán emitido no cuenta en libro de emitidas, cobros pendientes ni i
   assert.equal(informes.libroEmitidas(db, { desde: '2026-01-01', hasta: '2026-12-31' }).filas.length, 0);
   assert.equal(cobros.pendientes(db, { hoy: '2026-11-28' }).facturas.length, 0);
   assert.equal(inicio.resumen(db, { hoy: '2026-11-28' }).facturado_mes, 0);
+});
+
+test('la factura copia dirección de entrega y descuento del albarán más antiguo, y obtener devuelve sus albaranes', () => {
+  const { db, emitir } = entorno();
+  const a2 = emitir('2026-11-02', { direccion_entrega: 'Otra calle', descuento_pp_pct: 2 }, 'albaran');
+  const a1 = emitir('2026-11-01', { direccion_entrega: 'Calle Sol 5', descuento_pp_pct: 5 }, 'albaran');
+  const f = documentos.facturarAlbaranes(db, [a2.id, a1.id]);
+  assert.deepEqual([f.direccion_entrega, f.descuento_pp_pct, f.base], ['Calle Sol 5', 5, 19000]);
+  assert.deepEqual(documentos.obtener(db, f.id).albaranes, [a1, a2].map((a) => ({ id: a.id, numero: a.numero, fecha_emision: a.fecha_emision })));
+  assert.deepEqual(documentos.obtener(db, a1.id).albaranes, []);
+});
+
+test('borrar forzado un albarán (reutiliza su número) y una factura enlazada (los albaranes vuelven a pendiente)', () => {
+  const { db, emitir } = entorno();
+  const a1 = emitir('2026-11-01', {}, 'albaran');
+  const a2 = emitir('2026-11-02', {}, 'albaran');
+  assert.throws(() => documentos.borrar(db, a2.id), /confirmarlo/);
+  documentos.borrar(db, a2.id, { forzar: true });
+  assert.equal(emitir('2026-11-02', {}, 'albaran').numero, 'A2026-0002');
+
+  const f = documentos.emitir(db, documentos.facturarAlbaranes(db, [a1.id]).id, { hoy: '2030-01-01' });
+  assert.equal(documentos.obtener(db, a1.id).factura_id, f.id);
+  documentos.borrar(db, f.id, { forzar: true });
+  assert.equal(documentos.obtener(db, a1.id).factura_id, null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM registros_facturacion').get().n, 0);
 });

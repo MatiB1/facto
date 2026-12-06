@@ -3,6 +3,7 @@ import { aEuros, aFecha } from '../format.js';
 import { editor } from './editor.js';
 import { ESTADOS_COBRO } from './cobros.js';
 import { dialogoEnvio } from './envio.js';
+import { importarAlbaran } from './importar-albaran.js';
 
 const ESTADOS = [['', 'Todos'], ['borrador', 'Borrador'], ['emitida', 'Emitida']];
 const ESTADOS_FACTURA = [...ESTADOS, ['pendiente', 'Pendiente de cobro'], ['parcial', 'Cobro parcial'], ['cobrada', 'Cobrada'], ['vencida', 'Vencida']];
@@ -33,7 +34,7 @@ async function listado(contenedor, def, query) {
   const clientes = await window.api.clientes.listar({});
   const seleccion = new Set();
   const facturarSeleccion = esAlbaran && boton('Facturar seleccionados', { disabled: true, onclick: () => facturar([...seleccion]) }, 'factura');
-  accionesCabecera(contenedor).append(...[facturarSeleccion].filter(Boolean), boton(def.nuevo, { href: `#/${def.ruta}/nuevo`, 'data-variante': 'principal' }, 'mas'));
+  accionesCabecera(contenedor).append(...[facturarSeleccion, esAlbaran && boton('Importar albarán escaneado', { href: '#/albaranes/importar' }, 'subir')].filter(Boolean), boton(def.nuevo, { href: `#/${def.ruta}/nuevo`, 'data-variante': 'principal' }, 'mas'));
   const form = filtros([
     campoBuscador('Buscar', 'texto', 'Número o cliente'), campo('Desde', 'desde', { type: 'date', value: query?.get('desde') ?? '' }), campo('Hasta', 'hasta', { type: 'date', value: query?.get('hasta') ?? '' }),
     campoSelect('Cliente', 'cliente_id', [['', 'Todos los clientes'], ...clientes.map((c) => [c.id, c.nombre])], query?.get('cliente') ?? ''),
@@ -109,6 +110,7 @@ export function vistaDocumentos(def) {
   return {
     async render(contenedor, [id], query) {
       if (id === undefined) await listado(contenedor, def, query);
+      else if (def.ruta === 'albaranes' && id === 'importar') await importarAlbaran(contenedor);
       else await editor(contenedor, def, id === 'nuevo' ? null : Number(id), query);
     },
   };

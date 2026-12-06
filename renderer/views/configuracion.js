@@ -1,4 +1,4 @@
-import { el, campo, campoArea, campoSelect, campoSegmentos, campoOpciones, casilla, ancho, boton, confirmar, icono, intentar, notificar, tabla } from '../ui.js';
+import { el, campo, campoArea, campoSelect, campoSegmentos, casilla, ancho, boton, confirmar, icono, intentar, notificar } from '../ui.js';
 import { formularioEmisor } from './emisor.js';
 import { seccionDiseno } from './diseno.js';
 
@@ -6,13 +6,39 @@ const TIPOS = [['factura', 'Facturas'], ['rectificativa', 'Rectificativas'], ['p
 const guardar = (texto = 'Guardar cambios') => el('div', { className: 'barra-acciones' }, el('button', { type: 'submit', 'data-variante': 'principal' }, texto));
 const seccion = (id, titulo, ...hijos) => el('section', { id, 'aria-labelledby': `t-${id}` }, el('h2', { id: `t-${id}` }, titulo), hijos);
 
+// Mismos marcadores que src/series.js; el resultado es solo un ejemplo (la validación del formato es del backend).
+const ejemploNumero = (formato, prefijo, ultimo) => {
+  const año = String(new Date().getFullYear());
+  return formato.replace(/\{(PREFIJO|AAAA|AA|N:(\d))\}/g, (_, m, k) => (m === 'PREFIJO' ? prefijo : m === 'AAAA' ? año : m === 'AA' ? año.slice(2) : String(ultimo + 1).padStart(Number(k), '0')));
+};
+
+function formularioSerie(s) {
+  const mensajes = el('div');
+  const ejemplo = el('strong', {});
+  const f = el('form', { 'aria-label': `Serie ${s.prefijo}` },
+    el('fieldset', {}, el('legend', {}, `${s.prefijo} · ${TIPOS.find(([v]) => v === s.tipo)[1]} · ${s.nombre}`),
+      el('div', { className: 'rejilla-campos' },
+        ancho(campo('Formato', 'formato', { required: true, maxLength: 40, value: s.formato },
+          'Marcadores: {PREFIJO}, {AAAA} (año de 4 cifras), {AA} (año de 2 cifras) y {N:4} (contador, con las cifras que quieras). Hace falta el año y un solo contador.'), 'doble'),
+        campo('Último número usado', 'ultimo', { type: 'number', min: 0, step: 1, required: true, value: s.ultimo }, 'De este año. El siguiente será el que sigue.')),
+      el('p', {}, 'El siguiente número será ', ejemplo),
+      guardar('Guardar serie'), mensajes));
+  const pintar = () => { ejemplo.textContent = ejemploNumero(f.elements.formato.value, s.prefijo, Number(f.elements.ultimo.value) || 0); };
+  f.addEventListener('input', pintar);
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (await intentar(mensajes, () => window.api.series.actualizar(s.id, { formato: f.elements.formato.value, ultimo: Number(f.elements.ultimo.value) }))) notificar('Serie guardada.');
+  });
+  pintar();
+  return f;
+}
+
 async function seccionSeries() {
   const zona = el('div');
   const mensajes = el('div');
   const recargar = async () => {
     const lista = await window.api.series.listar();
-    zona.replaceChildren(tabla(['Prefijo', 'Documento', 'Nombre'], lista.map((s) => el('tr', {},
-      el('td', {}, el('strong', {}, s.prefijo)), el('td', {}, TIPOS.find(([v]) => v === s.tipo)[1]), el('td', {}, s.nombre))), { libre: true }));
+    zona.replaceChildren(...lista.map(formularioSerie));
   };
   const form = el('form', { 'aria-label': 'Nueva serie' },
     el('div', { className: 'rejilla-campos' },
@@ -71,17 +97,6 @@ async function seccionCorreo({ ajustes }) {
     mensajes, plantilla);
 }
 
-function seccionVerifactu({ ajustes }) {
-  const mensajes = el('div');
-  const entorno = campoOpciones('Entorno del QR', 'verifactu_entorno', [
-    ['pruebas', 'Pruebas', 'Para practicar. El QR no es válido para facturas reales.'],
-    ['produccion', 'Producción', 'El QR apunta al entorno real de la Agencia Tributaria.']], ajustes.verifactu_entorno);
-  entorno.addEventListener('change', async (ev) => {
-    if (await intentar(mensajes, () => window.api.config.guardarAjustes({ verifactu_entorno: ev.target.value }))) notificar('Entorno guardado.');
-  });
-  return seccion('verifactu', 'Verifactu', entorno, mensajes);
-}
-
 function seccionSistema({ ajustes }) {
   const mensajes = el('div');
   const check = casilla('Abrir Facto al iniciar Windows (minimizada)', 'abrir_al_iniciar', { checked: ajustes.abrir_al_iniciar });
@@ -126,7 +141,7 @@ export default {
       notificar('Cambios del emisor guardados.');
       diseno.alCambiarEmisor((await window.api.config.obtener()).emisor); // el logo puede haber cambiado
     });
-    const secciones = [seccion('emisor', 'Emisor', emisor), diseno, await seccionSeries(), await seccionCorreo(config), seccionVerifactu(config), seccionSistema(config), seccionCopias()];
+    const secciones = [seccion('emisor', 'Emisor', emisor), diseno, await seccionSeries(), await seccionCorreo(config), seccionSistema(config), seccionCopias()];
     // Pestañas: solo se ve la sección elegida. La URL lleva ?seccion=<id> (replaceState no dispara el enrutador):
     // así los botones del asistente abren una pestaña concreta y recargar mantiene la pestaña.
     const mostrar = (i) => {
