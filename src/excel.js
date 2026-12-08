@@ -95,7 +95,7 @@ async function plantillaClientes(ruta) {
   await libro.xlsx.writeFile(ruta);
 }
 
-module.exports = { importarClientes, plantillaClientes };
+module.exports = { importarClientes, plantillaClientes, sinAcentos, textoCelda };
 
 // ---- Libro de facturas emitidas ----
 const eurosTexto = (c) => `${c < 0 ? '-' : ''}${Math.floor(Math.abs(c) / 100)},${String(Math.abs(c) % 100).padStart(2, '0')}`;

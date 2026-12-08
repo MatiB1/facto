@@ -1064,14 +1064,29 @@ module.exports = [
   {
     id: 'productos',
     titulo: 'Catálogo de productos y servicios',
-    preguntas: ['¿Para qué sirven los productos?', 'Guardar mis servicios con su precio', 'Añadir desde mis productos', 'Crear un producto', 'Cambiar el precio de un producto'],
+    preguntas: ['¿Para qué sirven los productos?', 'Guardar mis servicios con su precio', 'Añadir desde mis productos', 'Crear un producto', 'Cambiar el precio de un producto', '¿Qué es el coste y el margen de un producto?'],
     respuesta: [
       'En Productos guardas lo que vendes a menudo: descripción, precio sin IVA y tipo de IVA. Al hacer una factura, «Añadir desde mis productos» lo mete como línea con un clic, y luego puedes cambiar la cantidad o el precio en esa factura.',
+      'Opcionalmente puedes guardar el código, el proveedor, la familia, el coste sin IVA y el margen en %. Si rellenas coste y margen, el precio se calcula solo (coste más el margen); después puedes cambiarlo a mano.',
       'Cambiar un precio en el catálogo no modifica las facturas ya hechas.',
       'Escribe la descripción tal como quieres que la lea el cliente en la factura.',
     ],
     ir: [['Ir a Productos', '#/productos']],
     pantallas: ['productos', 'facturas'],
+  },
+  {
+    id: 'importar-precios',
+    titulo: 'Importar una lista de precios',
+    preguntas: ['¿Cómo importo mi lista de precios?', 'Cargar la tarifa de mi proveedor desde Excel', 'Actualizar precios desde una hoja de cálculo', 'Meter muchos productos de golpe', 'Importar productos desde un .ods', 'Me han subido los precios, ¿cómo los actualizo?'],
+    respuesta: [
+      '- 1. En Productos pulsa «Importar lista de precios» y elige el archivo (.xlsx o .ods).',
+      '- 2. Facto reconoce las columnas FABRICA (proveedor), COD (código), DESCRIPCIÓN, CANTIDAD (envase), NETO (coste) y BNF (margen en %). El precio sin IVA es el coste más el margen.',
+      '- 3. Revisa la vista previa: productos nuevos, a actualizar, sin cambios, filas rechazadas y cambios de precio. Nada cambia hasta que pulsas «Importar».',
+      'Las filas con NETO a 0 son títulos de familia: los productos que van debajo quedan en esa familia.',
+      'Cuando el proveedor te mande una lista nueva, vuelve a importarla: los productos que ya existen se actualizan y los que no están en la lista no se tocan. Si cambiaste a mano el IVA de un producto, se respeta. Las facturas y albaranes ya hechos no cambian.',
+    ],
+    ir: [['Importar lista de precios', '#/productos/importar']],
+    pantallas: ['productos'],
   },
 
   // ───────────────────────── Cobros ─────────────────────────

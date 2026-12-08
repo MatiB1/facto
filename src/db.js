@@ -247,6 +247,12 @@ const MIGRACIONES = [
   // 11: unidad de medida y envase de los productos.
   `ALTER TABLE productos ADD COLUMN unidad TEXT NOT NULL DEFAULT 'ud.';
   ALTER TABLE productos ADD COLUMN envase TEXT NOT NULL DEFAULT '';`,
+  // 12: datos de la lista de precios del proveedor (coste en céntimos y margen; NULL = desconocido).
+  `ALTER TABLE productos ADD COLUMN codigo TEXT NOT NULL DEFAULT '';
+  ALTER TABLE productos ADD COLUMN proveedor TEXT NOT NULL DEFAULT '';
+  ALTER TABLE productos ADD COLUMN familia TEXT NOT NULL DEFAULT '';
+  ALTER TABLE productos ADD COLUMN coste INTEGER;
+  ALTER TABLE productos ADD COLUMN margen_pct REAL;`,
 ];
 
 function abrir(ruta = ':memory:') {

@@ -4,7 +4,7 @@ import { aTextoEditable, aCentimos } from '../format.js';
 // Vista de listado + alta/edición para una entidad simple.
 // def: { ruta, api, nombreEntidad, plural, columnas: [[cabecera, fila => texto, num?]],
 //        campos: [{ nombre, etiqueta, tipo, opciones, requerido, min, max, ayuda }], vacio: valores iniciales,
-//        extras?: (recargar) => nodo,
+//        extras?: (recargar) => nodo, alCambiar?: (form, control) => void (en cada «input» del formulario),
 //        ficha?: { grupos: [titulo...] (cada campo lleva `grupo`; los de `desplegables` van en un <details>), desplegables?: [titulo],
 //                  titulo(actual), acciones?(id), lateral?(id) => Promise<nodo>, errores?: [[regex, campo]] } }
 export function vistaCrud(def) {
@@ -51,7 +51,7 @@ function tipoCampo(c, valor) {
   if (c.tipo === 'textarea') return campoArea(c.etiqueta, c.nombre, { value: valor ?? '' });
   const props = { required: !!c.requerido, value: valor ?? '' };
   if (c.tipo === 'euros') { props.value = valor == null ? '' : aTextoEditable(valor); props.inputMode = 'decimal'; props['data-num'] = ''; }
-  if (c.tipo === 'number') Object.assign(props, { type: 'number', min: c.min, max: c.max });
+  if (c.tipo === 'number') Object.assign(props, { type: 'number', min: c.min, max: c.max, step: c.step ?? 1 });
   return campo(c.etiqueta, c.nombre, props, c.ayuda);
 }
 
@@ -89,13 +89,15 @@ async function formulario(contenedor, def, id) {
         },
       }, icono('papelera'), `Eliminar ${def.nombreEntidad}`)]),
     mensajes);
+  if (def.alCambiar) form.addEventListener('input', (ev) => def.alCambiar(form, ev.target));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const datos = { id: id ?? undefined };
     for (const c of def.campos) {
       const control = form.elements[c.nombre];
       if (c.tipo === 'checkbox') datos[c.nombre] = control.checked;
-      else if (c.tipo === 'euros') datos[c.nombre] = aCentimos(control.value);
+      else if (c.tipo === 'euros') datos[c.nombre] = control.value.trim() === '' ? null : aCentimos(control.value);
+      else if (c.tipo === 'number') datos[c.nombre] = control.value === '' ? null : Number(control.value);
       else datos[c.nombre] = control.value;
     }
     for (const p of form.querySelectorAll('.error-campo')) p.remove();

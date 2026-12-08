@@ -3,20 +3,29 @@ const { IVA, ajuste, leer, escribir } = require('./config');
 const UNIDADES = ['ud.', 'l.', 'kg'];
 
 const t = (v) => String(v ?? '').trim();
+const opcional = (v) => (v == null || v === '' ? null : Number(v));
 
 function validar(d) {
-  const p = { descripcion: t(d.descripcion), precio: Number(d.precio), tipo_iva: Number(d.tipo_iva ?? 21), unidad: t(d.unidad) || 'ud.', envase: t(d.envase) };
+  const p = {
+    descripcion: t(d.descripcion), precio: Number(d.precio), tipo_iva: Number(d.tipo_iva ?? 21), unidad: t(d.unidad) || 'ud.', envase: t(d.envase),
+    codigo: t(d.codigo), proveedor: t(d.proveedor), familia: t(d.familia), coste: opcional(d.coste), margen_pct: opcional(d.margen_pct),
+  };
   const errores = [];
   if (!p.descripcion) errores.push('La descripción es obligatoria.');
   if (!Number.isInteger(p.precio)) errores.push('El precio debe ser un importe en céntimos.');
   if (!IVA.includes(p.tipo_iva)) errores.push('El IVA debe ser 21, 10 o 4 %.');
   if (!UNIDADES.includes(p.unidad)) errores.push('La unidad debe ser ud., l. o kg.');
   if (p.envase.length > 100) errores.push('El envase admite 100 caracteres como máximo.');
+  if (p.codigo.length > 50) errores.push('El código admite 50 caracteres como máximo.');
+  if (p.proveedor.length > 100) errores.push('El proveedor admite 100 caracteres como máximo.');
+  if (p.familia.length > 100) errores.push('La familia admite 100 caracteres como máximo.');
+  if (p.coste !== null && !(Number.isInteger(p.coste) && p.coste >= 0)) errores.push('El coste debe ser un importe en céntimos no negativo.');
+  if (p.margen_pct !== null && !(Number.isFinite(p.margen_pct) && p.margen_pct >= 0 && p.margen_pct <= 1000)) errores.push('El margen debe estar entre 0 y 1000 %.');
   if (errores.length) throw new Error(errores.join(' '));
   return p;
 }
 
-const SELECT = 'SELECT id, descripcion, precio, tipo_iva, unidad, envase FROM productos';
+const SELECT = 'SELECT id, descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct FROM productos';
 
 const listar = (db, { texto = '' } = {}) =>
   db.prepare(`${SELECT} WHERE descripcion LIKE ? ORDER BY descripcion`).all(`%${t(texto)}%`);
@@ -26,11 +35,11 @@ const obtener = (db, id) => db.prepare(`${SELECT} WHERE id = ?`).get(id) ?? null
 function guardar(db, datos) {
   const p = validar(datos);
   if (datos.id) {
-    const r = db.prepare('UPDATE productos SET descripcion = @descripcion, precio = @precio, tipo_iva = @tipo_iva, unidad = @unidad, envase = @envase WHERE id = @id').run({ ...p, id: datos.id });
+    const r = db.prepare('UPDATE productos SET descripcion = @descripcion, precio = @precio, tipo_iva = @tipo_iva, unidad = @unidad, envase = @envase, codigo = @codigo, proveedor = @proveedor, familia = @familia, coste = @coste, margen_pct = @margen_pct WHERE id = @id').run({ ...p, id: datos.id });
     if (!r.changes) throw new Error('El producto no existe.');
     return obtener(db, datos.id);
   }
-  const r = db.prepare('INSERT INTO productos (descripcion, precio, tipo_iva, unidad, envase) VALUES (@descripcion, @precio, @tipo_iva, @unidad, @envase)').run(p);
+  const r = db.prepare('INSERT INTO productos (descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct) VALUES (@descripcion, @precio, @tipo_iva, @unidad, @envase, @codigo, @proveedor, @familia, @coste, @margen_pct)').run(p);
   return obtener(db, Number(r.lastInsertRowid));
 }
 
@@ -50,4 +59,4 @@ function sembrar(db) {
   })();
 }
 
-module.exports = { sembrar, listar, obtener, guardar, borrar };
+module.exports = { sembrar, validar, listar, obtener, guardar, borrar };
