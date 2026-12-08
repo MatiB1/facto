@@ -1,6 +1,6 @@
 {
   "name": "facto",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Facturación de escritorio para autónomos",
   "main": "main.js",
   "private": true,
