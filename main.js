@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme, dialog } = require('electron');
 const path = require('node:path');
 const { abrir } = require('./src/db');
 const config = require('./src/config');
@@ -56,6 +56,10 @@ if (!app.requestSingleInstanceLock()) {
     generarRecurrentes();
     setInterval(generarRecurrentes, 60 * 60 * 1000);
     buscarActualizacion();
+  }).catch((e) => {
+    // Sin esto, un fallo al arrancar (p. ej. una BD más nueva que la app) deja el proceso vivo, sin ventana y con la instancia única bloqueada.
+    dialog.showErrorBox('Facto no puede arrancar', e.message);
+    app.quit();
   });
 
   app.on('window-all-closed', () => app.quit());
