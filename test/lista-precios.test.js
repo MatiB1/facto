@@ -7,7 +7,7 @@ const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const { abrir } = require('../src/db');
 const productos = require('../src/productos');
-const { importarProductos, unidadDe } = require('../src/lista-precios');
+const { importarProductos, leerEnvase } = require('../src/lista-precios');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'facto-lista-'));
 
@@ -60,7 +60,7 @@ test('lista de precios xlsx: análisis, familias, cálculo y emparejado', async 
   const jabon = todos.find((p) => p.descripcion === 'JABÓN LAVAVAJILLAS MAQUINA');
   assert.deepEqual(
     [jabon.precio, jabon.coste, jabon.margen_pct, jabon.unidad, jabon.envase, jabon.codigo, jabon.familia, jabon.tipo_iva],
-    [1312, 820, 60, 'l.', '10L', 'N º 91', '', 21],
+    [1312, 820, 60, 'l.', '10 l.', 'N º 91', '', 21],
   );
   const s = productos.obtener(db, servilletas.id); // regla 3: adopta el sembrado a 0
   assert.deepEqual([s.precio, s.coste, s.margen_pct, s.familia, s.unidad], [350, 350, 0, 'PAPEL MECHA-HIGIENICO-TOALLAS', 'ud.']);
@@ -105,7 +105,7 @@ test('lista de precios ods: filas y columnas repetidas, celda combinada y porcen
   const [p] = productos.listar(db);
   assert.deepEqual(
     [p.descripcion, p.envase, p.unidad, p.coste, p.margen_pct, p.precio, p.proveedor, p.codigo],
-    ['LEJÍA CONCENTRADA', '5 KG', 'kg', 1000, 25, 1250, '', ''],
+    ['LEJÍA CONCENTRADA', '5 kg', 'kg', 1000, 25, 1250, '', ''],
   );
 });
 
@@ -119,12 +119,19 @@ test('lista de precios: formato y columnas obligatorias', async () => {
   await assert.rejects(importarProductos(db, ruta), /"Neto"/);
 });
 
-test('unidad desde el envase', () => {
+test('envase y unidad desde la columna CANTIDAD', () => {
+  // Todas las variantes de la lista real del cliente, más algunas de peso.
   const casos = {
-    '10L': 'l.', '750ML': 'l.', '5 litros': 'l.', '2 KG': 'kg', '500 GR': 'kg', '75U': 'ud.', '6 BOTES': 'ud.', '6 ROLLOS': 'ud.',
-    '3000UNID': 'ud.', '100 UNI': 'ud.', '80U APROX': 'ud.', '12 PARES': 'ud.', '10 PAÑOS': 'ud.', '6 METROS': 'ud.', '1 CUBO': 'ud.',
+    '10L': ['10 l.', 'l.'], '5L': ['5 l.', 'l.'], '16L': ['16 l.', 'l.'], '750ML': ['750 ml', 'l.'], '5 litros': ['5 l.', 'l.'],
+    '2 KG': ['2 kg', 'kg'], '500 GR': ['500 g', 'kg'],
+    '75U': ['75 ud.', 'ud.'], '3000UNID': ['3000 ud.', 'ud.'], '100 UNI': ['100 ud.', 'ud.'], '11.200 UNI': ['11.200 ud.', 'ud.'],
+    ' 100 UNID': ['100 ud.', 'ud.'], '1000UN': ['1000 ud.', 'ud.'], '100UND': ['100 ud.', 'ud.'], '1 UNID': ['1 ud.', 'ud.'],
+    '80U APROX': ['80 ud. aprox', 'ud.'],
+    '6 BOTES': ['6 botes', 'ud.'], '6 ROLLOS': ['6 rollos', 'ud.'], '1 ROLLO': ['1 rollo', 'ud.'], '1ROLLO': ['1 rollo', 'ud.'],
+    '12 PARES': ['12 pares', 'ud.'], '10 PAÑOS': ['10 paños', 'ud.'], '6 METROS': ['6 m', 'ud.'], '1 CUBO': ['1 cubo', 'ud.'],
+    '': ['', 'ud.'], 'GARRAFA': ['GARRAFA', 'ud.'],
   };
-  for (const [envase, unidad] of Object.entries(casos)) assert.equal(unidadDe(envase), unidad, envase);
+  for (const [texto, [envase, unidad]] of Object.entries(casos)) assert.deepEqual(leerEnvase(texto), { envase, unidad }, texto);
 });
 
 test('productos: código, proveedor, familia, coste y margen', () => {

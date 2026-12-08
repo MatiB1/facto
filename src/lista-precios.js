@@ -91,10 +91,23 @@ function numero(v) {
   return s === '' ? NaN : Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
 }
 
-function unidadDe(envase) {
-  if (/\d\s*(l|lt|lts|litros?|ml|cl)\b/i.test(envase)) return 'l.';
-  if (/\d\s*(kg|k|kilos?|g|gr|grs|gramos)\b/i.test(envase)) return 'kg';
-  return 'ud.';
+// [cómo lo escribe el proveedor, cómo se muestra (singular plural), unidad de medida del producto]
+const MEDIDAS = [
+  ['l lt lts litro litros', 'l.', 'l.'], ['ml', 'ml', 'l.'], ['cl', 'cl', 'l.'],
+  ['k kg kilo kilos', 'kg', 'kg'], ['g gr grs gramo gramos', 'g', 'kg'],
+  ['u un ud uds und uni unid unids unidad unidades', 'ud.', 'ud.'],
+  ['rollo rollos', 'rollo rollos', 'ud.'], ['bote botes', 'bote botes', 'ud.'], ['par pares', 'par pares', 'ud.'],
+  ['paño paños', 'paño paños', 'ud.'], ['cubo cubos', 'cubo cubos', 'ud.'], ['m metro metros', 'm', 'ud.'],
+].map(([palabras, forma, unidad]) => ({ palabras: palabras.split(' '), forma: forma.split(' '), unidad }));
+
+// '250UNID' → { envase: '250 ud.', unidad: 'ud.' }; '12L' → '12 l.'; '80U APROX' → '80 ud. aprox'. Lo que no se reconoce queda tal cual.
+function leerEnvase(texto) {
+  const t = String(texto).trim().replace(/\s+/g, ' ');
+  const m = t.match(/^(\d+(?:[.,]\d+)*) ?([a-zñ]+)\.?(.*)$/i);
+  const medida = m && MEDIDAS.find((x) => x.palabras.includes(m[2].toLowerCase()));
+  if (!medida) return { envase: t, unidad: 'ud.' };
+  const forma = medida.forma[m[1] === '1' ? 0 : medida.forma.length - 1];
+  return { envase: [m[1], forma, m[3].trim().toLowerCase()].filter(Boolean).join(' '), unidad: medida.unidad };
 }
 
 const COMPARADOS = ['descripcion', 'codigo', 'proveedor', 'familia', 'envase', 'unidad', 'coste', 'margen_pct', 'precio'];
@@ -144,11 +157,11 @@ async function importarProductos(db, ruta, { aplicar = false } = {}) {
     if (!(neto >= 0)) return rechazar('El neto no es un importe válido.');
     if (!(margen >= 0 && margen <= 1000)) return rechazar('El beneficio debe estar entre 0 y 1000 %.');
     const coste = Math.round(neto * 100);
-    const envase = texto('envase').slice(0, 100);
+    const { envase, unidad } = leerEnvase(texto('envase').slice(0, 100));
     let p;
     try {
       p = productos.validar({
-        descripcion, codigo: texto('codigo'), proveedor: texto('proveedor'), familia, envase, unidad: unidadDe(envase),
+        descripcion, codigo: texto('codigo'), proveedor: texto('proveedor'), familia, envase, unidad,
         coste, margen_pct: margen, precio: Math.round(coste * (100 + margen) / 100), tipo_iva: 21,
       });
     } catch (e) {
@@ -185,4 +198,4 @@ async function importarProductos(db, ruta, { aplicar = false } = {}) {
   return resumen;
 }
 
-module.exports = { importarProductos, unidadDe };
+module.exports = { importarProductos, leerEnvase };

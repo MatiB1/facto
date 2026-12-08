@@ -1,17 +1,17 @@
 # Graph Report - FACTO  (2026-12-08)
 
 ## Corpus Check
-- 84 files · ~123,992 words
+- 84 files · ~124,259 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 3, .woff2 3, .css 1)
 
 ## Summary
-- 947 nodes · 2691 edges · 38 communities (37 shown, 1 thin omitted)
+- 948 nodes · 2692 edges · 42 communities (41 shown, 1 thin omitted)
 - Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 246 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `64ed1258`
+- Built from commit: `514a79f9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,7 +19,7 @@
 - src/asistente.js
 - ocr.js
 - package.json
-- config.js
+- config.test.js
 - consultas.js
 - entidades.js
 - mail.js
@@ -31,9 +31,9 @@
 - nsis
 - asistente-datos.js
 - asistente.test.js
-- registrar
+- sharp
 - crear
-- registrar
+- cobros.test.js
 - src/clientes.js
 - app.js
 - lista-precios.js
@@ -47,13 +47,17 @@
 - publicar.js
 - ipc.js
 - 2. Fases
-- muestras-pdf.js
-- guardar
-- preload.js
+- ref_node_path
+- registrar
+- devDependencies
+- config.js
 - Logo Facto (2a · La tecla grande)
+- entidades.test.js
 - CLAUDE.md
+- nifValido
 - src/clientes.js
 - scripts
+- preload.js
 
 ## God Nodes (most connected - your core abstractions)
 1. `el()` - 97 edges
@@ -82,79 +86,79 @@
 ## Import Cycles
 - None detected.
 
-## Communities (38 total, 1 thin omitted)
+## Communities (42 total, 1 thin omitted)
 
 ### Community 0 - "src/asistente.js"
-Cohesion: 0.12
-Nodes (13): args, evaluar(), path, pc(), fs, path, cargarModelo(), crypto (+5 more)
+Cohesion: 0.11
+Nodes (15): args, evaluar(), path, pc(), fs, path, cargarModelo(), crypto (+7 more)
 
 ### Community 1 - "ocr.js"
-Cohesion: 0.13
-Nodes (24): PLANTILLA_ALBARAN_DEFECTO, aFecha(), ANCLAS, aNif(), aNumero(), CAMPOS, coincide(), COLUMNAS (+16 more)
+Cohesion: 0.12
+Nodes (29): PLANTILLA_ALBARAN_DEFECTO, aFecha(), ajustarAfin(), ajustarRobusto(), ANCLAS, aNif(), aNumero(), aplicar() (+21 more)
 
 ### Community 2 - "package.json"
 Cohesion: 0.11
-Nodes (24): author, dependencies, better-sqlite3@^13.2.0, electron-updater@^6.8.11, exceljs@^4.4.0, @huggingface/transformers@4.3.2, jszip@^3.10.2, nodemailer@^10.6.1 (+16 more)
+Nodes (23): author, dependencies, electron-updater@^6.8.11, exceljs@^4.4.0, @huggingface/transformers@4.3.2, jszip@^3.10.2, nodemailer@^10.6.1, qrcode@^1.5.4 (+15 more)
 
-### Community 3 - "config.js"
-Cohesion: 0.11
-Nodes (32): ajuste(), AJUSTES, ajustes(), DEFECTOS, DISENO, DISENO_DEFECTO, disenoValido(), errorPlantillaAlbaran() (+24 more)
+### Community 3 - "config.test.js"
+Cohesion: 0.20
+Nodes (15): disenoValido(), escribir(), guardarAjustes(), actualizar(), comprobarColision(), crear(), EJEMPLOS, errorFormato() (+7 more)
 
 ### Community 4 - "consultas.js"
 Cohesion: 0.08
 Nodes (26): admite(), aFecha(), conCliente(), CONSULTAS, dias(), ejecutar(), euros(), falta() (+18 more)
 
 ### Community 5 - "entidades.js"
-Cohesion: 0.13
-Nodes (26): anio(), anioDe(), clientes(), como(), DOMINIO, fecha(), finMes(), FORMAS (+18 more)
+Cohesion: 0.21
+Nodes (17): anio(), anioDe(), como(), DOMINIO, fecha(), finMes(), FORMAS, iso() (+9 more)
 
 ### Community 6 - "mail.js"
-Cohesion: 0.15
-Nodes (23): Fase 3 — PDF y email, crearTransporte(), emitido(), enviar(), enviarAutomatico(), enviarPrueba(), guardarSmtp(), historial() (+15 more)
+Cohesion: 0.09
+Nodes (32): 0. Qué hace Contasimple (referencia) y qué copiamos, 1. Decisiones de diseño (ya tomadas), 2. Fases, 3. Supuestos (corregir si no encajan), Fase 1 — Base de datos (migración 9), Fase 3 — PDF y email, Fase 4 — Interfaz, Fase 5 — Cierre (+24 more)
 
 ### Community 7 - "informes.test.js"
-Cohesion: 0.16
-Nodes (16): exportarLibroXlsx(), COLUMNAS, emitidas(), libroEmitidas(), p2(), rango(), resumenTrimestral(), SUMABLES (+8 more)
+Cohesion: 0.15
+Nodes (17): exportarLibroXlsx(), COLUMNAS, emitidas(), libroEmitidas(), p2(), rango(), resumenTrimestral(), SUMABLES (+9 more)
 
 ### Community 8 - "backup.test.js"
-Cohesion: 0.07
-Nodes (39): { app, BrowserWindow, ipcMain, safeStorage, nativeTheme, dialog }, avisarActualizacion(), buscarActualizacion(), instalarActualizacion(), path, 0. Qué hace Contasimple (referencia) y qué copiamos, 1. Decisiones de diseño (ya tomadas), 2. Fases (+31 more)
+Cohesion: 0.09
+Nodes (32): { app, BrowserWindow, ipcMain, safeStorage, nativeTheme, dialog }, avisarActualizacion(), buscarActualizacion(), instalarActualizacion(), path, better-sqlite3@^13.2.0, better-sqlite3, archivosDe() (+24 more)
 
 ### Community 9 - "pdf.js"
 Cohesion: 0.07
-Nodes (49): 0. Objetivo, 2. Fases, 3. Supuestos (corregir si no encajan), Fase 1 — Motor y plantillas, Fase 2 — Configuración y vista previa, Fase 3 — Asistente y cierre, PLAN-DISENO — Diseño personalizable de facturas y documentos, calcular() (+41 more)
+Nodes (47): 0. Objetivo, 2. Fases, 3. Supuestos (corregir si no encajan), Fase 1 — Motor y plantillas, Fase 2 — Configuración y vista previa, Fase 3 — Asistente y cierre, PLAN-DISENO — Diseño personalizable de facturas y documentos, calcular() (+39 more)
 
 ### Community 10 - "el"
 Cohesion: 0.06
 Nodes (149): Fase 4 — Interfaz, 1. Decisiones ya tomadas, montarActualizacion(), enlace(), ANCHO, AYUDA, botonAyuda(), aCentimos() (+141 more)
 
 ### Community 11 - "ipc.js"
-Cohesion: 0.16
-Nodes (10): { dialog, BrowserWindow, shell }, fs, os, path, assert, fs, path, test (+2 more)
+Cohesion: 0.18
+Nodes (11): electron, hoy(), pad(), sumarDias(), { dialog, BrowserWindow, shell }, fs, os, path (+3 more)
 
 ### Community 12 - "nsis"
 Cohesion: 0.08
 Nodes (24): build, appId, asarUnpack, copyright, directories, extraResources, files, npmRebuild (+16 more)
 
 ### Community 13 - "asistente-datos.js"
-Cohesion: 0.25
-Nodes (16): evaluarDatos(), conocido(), desconocidas(), extraer(), fichasDe(), numerosDe(), preguntar(), recientes() (+8 more)
+Cohesion: 0.26
+Nodes (14): conocido(), desconocidas(), extraer(), fichasDe(), numerosDe(), preguntar(), recientes(), resolverConsulta() (+6 more)
 
 ### Community 14 - "asistente.test.js"
 Cohesion: 0.15
 Nodes (12): Fase 1 — Motor de búsqueda e índice, assert, base, CLAVES, embeber(), fs, idx, parametros (+4 more)
 
-### Community 15 - "registrar"
-Cohesion: 0.29
-Nodes (8): sharp@^0.35.6, sharp, ajustarAfin(), ajustarRobusto(), aplicar(), cargarImagen(), registrar(), resolver()
+### Community 15 - "sharp"
+Cohesion: 0.67
+Nodes (3): sharp@^0.35.6, sharp, cargarImagen()
 
 ### Community 16 - "crear"
-Cohesion: 0.29
-Nodes (10): crear(), buscar(), lexica(), mostrar(), relacionadasDe(), semantica(), vectorPregunta(), decodificar() (+2 more)
+Cohesion: 0.39
+Nodes (8): crear(), buscar(), lexica(), mostrar(), relacionadasDe(), semantica(), vectorPregunta(), raices()
 
-### Community 17 - "registrar"
-Cohesion: 0.14
-Nodes (36): Fase 2 — Lógica de negocio, 1.2 Las consultas: `src/consultas.js`, borrar(), conEstado(), estadoCobro(), listar(), marcarCobrada(), METODOS (+28 more)
+### Community 17 - "cobros.test.js"
+Cohesion: 0.21
+Nodes (17): Fase 2 — Lógica de negocio, 1.2 Las consultas: `src/consultas.js`, borrar(), conEstado(), estadoCobro(), listar(), marcarCobrada(), METODOS (+9 more)
 
 ### Community 18 - "src/clientes.js"
 Cohesion: 0.07
@@ -165,24 +169,24 @@ Cohesion: 0.14
 Nodes (19): contenido, menu, MENU_DE, mostrar(), navegar(), porcentaje, SECCIONES, montarAsistente() (+11 more)
 
 ### Community 20 - "lista-precios.js"
-Cohesion: 0.18
-Nodes (16): textoCelda(), CAMPOS, COMPARADOS, enPorcentaje(), ExcelJS, fs, importarProductos(), JSZip (+8 more)
+Cohesion: 0.16
+Nodes (17): textoCelda(), CAMPOS, COMPARADOS, enPorcentaje(), ExcelJS, fs, importarProductos(), JSZip (+9 more)
 
 ### Community 21 - "pdf.test.js"
-Cohesion: 0.20
-Nodes (9): nuevo(), serieDeTipo(), entorno(), conFactura(), ALBARAN_DISENO, assert, CAMPOS_OBLIGATORIOS, HOY (+1 more)
+Cohesion: 0.14
+Nodes (11): assert, test, assert, fs, path, test, ALBARAN_DISENO, assert (+3 more)
 
 ### Community 22 - "clientes.test.js"
-Cohesion: 0.18
-Nodes (14): IVA, plantillaClientes(), borrar(), guardar(), listar(), obtener(), opcional(), t() (+6 more)
+Cohesion: 0.20
+Nodes (13): plantillaClientes(), borrar(), guardar(), listar(), obtener(), opcional(), t(), UNIDADES (+5 more)
 
 ### Community 23 - "backup.test.js"
 Cohesion: 0.14
-Nodes (26): emitir(), activar(), borrar(), ejecutar(), enMes(), fila(), generarAhora(), generarUna() (+18 more)
+Nodes (26): esFecha(), activar(), borrar(), ejecutar(), enMes(), fila(), generarAhora(), generarUna() (+18 more)
 
 ### Community 24 - "abrir"
-Cohesion: 0.09
-Nodes (22): vistaCrud(), 0. Reglas, 3. Cómo comprobar visualmente (sin abrir ventanas), 4. Fuera de alcance, A1 — Base: CSS, fuente, CSP, sprite, menú, mensajes flotantes, A3 — Listados (documentos, clientes, productos, recurrentes, cobros), A4 — Editor de documento ([editor.js](renderer/views/editor.js)) — la fase más delicada, A5 — Diálogos existentes (+14 more)
+Cohesion: 0.10
+Nodes (21): vistaCrud(), 0. Reglas, 3. Cómo comprobar visualmente (sin abrir ventanas), 4. Fuera de alcance, A1 — Base: CSS, fuente, CSP, sprite, menú, mensajes flotantes, A3 — Listados (documentos, clientes, productos, recurrentes, cobros), A4 — Editor de documento ([editor.js](renderer/views/editor.js)) — la fase más delicada, A5 — Diálogos existentes (+13 more)
 
 ### Community 25 - "excel.js"
 Cohesion: 0.22
@@ -201,36 +205,52 @@ Cohesion: 0.29
 Nodes (3): version, { execSync }, fs
 
 ### Community 29 - "ipc.js"
-Cohesion: 0.10
-Nodes (28): crypto, fs, main(), MODELOS, path, sha256(), cadenaHuella(), calcularHuella() (+20 more)
+Cohesion: 0.16
+Nodes (22): cadenaHuella(), calcularHuella(), crypto, desglose(), destinatario(), fechaAeat(), fechaHoraHuso(), ID_TYPE (+14 more)
 
 ### Community 30 - "2. Fases"
 Cohesion: 0.18
 Nodes (10): 0. Qué se construye, 1. Decisiones ya tomadas, 2. Fases, 3. Supuestos (corregir si no encajan), Fase 0 — Viabilidad del modelo, Fase 2 — Calidad: evaluación y calibrado, Fase 3 — Proceso principal e IPC, Fase 5 — Empaquetado (+2 more)
 
-### Community 31 - "muestras-pdf.js"
-Cohesion: 0.20
-Nodes (8): { app }, destino, fs, logoDePrueba(), os, path, { spawn }, temporal
+### Community 31 - "ref_node_path"
+Cohesion: 0.09
+Nodes (16): crypto, fs, main(), MODELOS, path, sha256(), { app }, destino (+8 more)
 
-### Community 32 - "guardar"
-Cohesion: 0.20
-Nodes (14): main(), obtener(), calcularDocumento(), guardar(), esFecha(), hoy(), pad(), sumarDias() (+6 more)
+### Community 32 - "registrar"
+Cohesion: 0.16
+Nodes (38): main(), borrar(), guardar(), obtener(), guardar(), obtener(), anular(), borrar() (+30 more)
 
-### Community 33 - "preload.js"
+### Community 33 - "devDependencies"
+Cohesion: 0.33
+Nodes (6): devDependencies, cross-env@^10.1.0, electron@^45.5.0, electron-builder@^26.18.0, cross-env, electron-builder
+
+### Community 34 - "config.js"
 Cohesion: 0.17
-Nodes (10): devDependencies, cross-env@^10.1.0, electron@^45.5.0, electron-builder@^26.18.0, api, { contextBridge, ipcRenderer, webFrame }, DOMINIOS, cross-env (+2 more)
+Nodes (15): ajuste(), AJUSTES, ajustes(), DEFECTOS, DISENO, DISENO_DEFECTO, errorPlantillaAlbaran(), ibanValido() (+7 more)
 
 ### Community 35 - "Logo Facto (2a · La tecla grande)"
 Cohesion: 0.33
 Nodes (5): Colores, En la app, Logo Facto (2a · La tecla grande), Tipografía, Zona de respeto y tamaños
 
-### Community 38 - "src/clientes.js"
-Cohesion: 0.16
-Nodes (17): borrar(), COLUMNAS, guardar(), listar(), opcionalEntero(), t(), TIPOS_ID, validar() (+9 more)
+### Community 36 - "entidades.test.js"
+Cohesion: 0.21
+Nodes (11): evaluarDatos(), validarOpciones(), buscarNumero(), numeroDocumento(), numeroReal(), sinEspacios(), sinNumero(), tipo() (+3 more)
+
+### Community 38 - "nifValido"
+Cohesion: 0.43
+Nodes (6): controlCif(), nifValido(), normalizar(), tipoNif(), assert, test
+
+### Community 39 - "src/clientes.js"
+Cohesion: 0.43
+Nodes (6): COLUMNAS, listar(), opcionalEntero(), t(), TIPOS_ID, validar()
 
 ### Community 40 - "scripts"
 Cohesion: 0.29
 Nodes (7): scripts, dist, evaluar-asistente, postinstall, publicar, start, test
+
+### Community 41 - "preload.js"
+Cohesion: 0.40
+Nodes (3): api, { contextBridge, ipcRenderer, webFrame }, DOMINIOS
 
 ## Knowledge Gaps
 - **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
@@ -238,17 +258,17 @@ Nodes (7): scripts, dist, evaluar-asistente, postinstall, publicar, start, test
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `1.2 Las consultas: `src/consultas.js`` connect `registrar` to `2. Fases`, `el`, `config.js`, `informes.test.js`?**
+- **Why does `1.2 Las consultas: `src/consultas.js`` connect `cobros.test.js` to `registrar`, `el`, `2. Fases`, `informes.test.js`?**
   _High betweenness centrality (0.143) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `el()` (e.g. with `Fase 4 — Interfaz` and `Componentes reutilizados (`ui.js`)`) actually correct?**
   _`el()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Should `src/asistente.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.11594202898550725 - nodes in this community are weakly interconnected._
-- **Why does `aEuros()` connect `el` to `registrar`, `2. Fases`?**
-  _High betweenness centrality (0.135) - this node is a cross-community bridge._
+  _Cohesion score 0.1076923076923077 - nodes in this community are weakly interconnected._
+- **Why does `aEuros()` connect `el` to `cobros.test.js`, `2. Fases`?**
+  _High betweenness centrality (0.134) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `intentar()` (e.g. with `Componentes reutilizados (`ui.js`)` and `SCREENS — inventario de pantallas`) actually correct?**
   _`intentar()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Should `ocr.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.12698412698412698 - nodes in this community are weakly interconnected._
-- **Why does `registrar()` connect `registrar` to `src/asistente.js`, `guardar`, `ocr.js`, `config.js`, `src/clientes.js`, `informes.test.js`, `backup.test.js`, `mail.js`, `ipc.js`, `asistente-datos.js`, `asistente.test.js`, `crear`, `lista-precios.js`, `pdf.test.js`, `clientes.test.js`, `backup.test.js`, `excel.js`, `ipc.js`?**
+  _Cohesion score 0.11742424242424243 - nodes in this community are weakly interconnected._
+- **Why does `registrar()` connect `registrar` to `src/asistente.js`, `ocr.js`, `config.test.js`, `mail.js`, `informes.test.js`, `backup.test.js`, `ipc.js`, `asistente-datos.js`, `asistente.test.js`, `crear`, `cobros.test.js`, `lista-precios.js`, `pdf.test.js`, `clientes.test.js`, `backup.test.js`, `excel.js`, `ipc.js`, `config.js`, `entidades.test.js`, `src/clientes.js`?**
   _High betweenness centrality (0.132) - this node is a cross-community bridge._

@@ -68,7 +68,7 @@ const crud = vistaCrud({
   columnas: [
     ['Descripción', (p) => [p.descripcion, (p.codigo || p.proveedor) && [el('br'), el('small', {}, [p.codigo, p.proveedor].filter(Boolean).join(' · '))]]],
     ['Familia', (p) => p.familia],
-    ['Unidad', (p) => (p.envase ? `${p.unidad} · ${p.envase}` : p.unidad)],
+    ['Unidad', (p) => p.envase || p.unidad],
     ['Coste', (p) => (p.coste == null ? '—' : `${aEuros(p.coste)} €`), num],
     ['Margen', (p) => (p.margen_pct == null ? '—' : `${p.margen_pct.toLocaleString('es-ES')} %`), num],
     ['Precio (sin IVA)', (p) => `${aEuros(p.precio)} €`, num],
