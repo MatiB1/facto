@@ -2,7 +2,7 @@ import { el, campo, campoArea, campoOpciones, dialogo, intentar, rellenar, carga
 import { aEuros, aCentimos, aFecha, hoy } from '../format.js';
 
 const METODOS = [['transferencia', 'Transferencia'], ['efectivo', 'Efectivo'], ['tarjeta', 'Tarjeta'], ['bizum', 'Bizum'], ['domiciliacion', 'Domiciliación']];
-export const ESTADOS_COBRO = { pendiente: 'Pendiente', parcial: 'Cobro parcial', vencida: 'Vencida', cobrada: 'Cobrada' };
+export const ESTADOS_COBRO = { pendiente: 'Pendiente', parcial: 'Cobro parcial', vencida: 'Vencida', cobrada: 'Cobrada', anulada: 'Anulada' };
 
 const tarjeta = (titulo, valor, tipo, nota) => el('div', { className: 'tarjeta-resumen', ...(tipo && { 'data-tipo': tipo }) }, el('p', {}, titulo), el('p', { className: 'cifra' }, `${aEuros(valor)} €`), nota && el('p', {}, nota));
 

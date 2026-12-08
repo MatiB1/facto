@@ -11,7 +11,7 @@ export async function importarAlbaran(contenedor) {
   const mensajes = el('div');
   const zona = el('div');
   contenedor.append(el('p', { className: 'migas' }, el('a', { href: '#/albaranes' }, 'Albaranes')), mensajes, zona);
-  const { defectos, ajustes } = await window.api.config.obtener();
+  const { defectos } = await window.api.config.obtener();
   const base = await window.api.documentos.nuevo('albaran');
 
   const leer = boton('Elegir foto del albarán', { 'data-variante': 'principal', onclick: async () => {
@@ -57,7 +57,7 @@ export async function importarAlbaran(contenedor) {
       tr.querySelector('[name=descripcion]').setAttribute('list', 'productos-albaran'); // `list` es de solo lectura como propiedad
       return { tr, incluir };
     });
-    const sugerencias = el('datalist', { id: 'productos-albaran' }, ajustes.plantilla_albaran.columnas.flat().flatMap((fam) => fam.productos).map((p) => el('option', { value: p })));
+    const sugerencias = el('datalist', { id: 'productos-albaran' }, (await window.api.productos.listar({})).map((p) => el('option', { value: p.descripcion })));
 
     const form = el('form', { className: 'doc-editor', 'aria-label': 'Revisar albarán escaneado' },
       el('fieldset', {}, el('legend', {}, 'Cliente'), zonaCliente),

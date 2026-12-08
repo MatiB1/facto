@@ -343,6 +343,10 @@ tr[data-roto]:hover{background:var(--color-peligro-suave)}
 .doc-lines td:nth-child(2){min-width:300px;white-space:normal}
 .doc-lines input,.doc-lines select{min-height:48px;font-size:var(--texto)}
 .doc-lines input[data-num]{width:120px}
+.doc-lines td:has(> input[data-num]){text-align:right}
+.doc-lines td:has(> .unidad-linea){white-space:nowrap}
+/* ancho fijo: con o sin unidad, la caja de cantidad queda en el mismo sitio */
+.unidad-linea{display:inline-block;width:2.5em;margin-left:var(--esp-1);text-align:left;font-size:var(--texto-pequeno);color:var(--color-texto-suave)}
 .doc-lines select{width:116px}
 .recorte{display:block;max-width:180px;max-height:40px;margin-bottom:2px;border:var(--borde) solid var(--color-borde);border-radius:var(--radio)}
 input[data-atencion]{border-color:var(--color-atencion);background:var(--color-atencion-suave)}
@@ -359,6 +363,7 @@ input[data-atencion]{border-color:var(--color-atencion);background:var(--color-a
 .estado::before{content:"";width:10px;height:10px;flex:none;border-radius:50%;background:currentColor}
 .estado[data-estado="borrador"]{--estado-fondo:var(--estado-borrador-fondo);--estado-texto:var(--estado-borrador-texto)}
 .estado[data-estado="borrador"]::before{background:transparent;border:2px solid currentColor}
+.estado[data-estado="anulada"]{--estado-fondo:var(--estado-borrador-fondo);--estado-texto:var(--estado-borrador-texto)}
 .estado[data-estado="emitida"]{--estado-fondo:var(--estado-emitida-fondo);--estado-texto:var(--estado-emitida-texto)}
 .estado[data-estado="aceptado"]{--estado-fondo:var(--estado-aceptado-fondo);--estado-texto:var(--estado-aceptado-texto)}
 .estado[data-estado="rechazado"]{--estado-fondo:var(--estado-rechazado-fondo);--estado-texto:var(--estado-rechazado-texto)}

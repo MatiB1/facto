@@ -244,6 +244,9 @@ const MIGRACIONES = [
   `ALTER TABLE documentos ADD COLUMN direccion_entrega TEXT NOT NULL DEFAULT '';
   ALTER TABLE documentos ADD COLUMN descuento_pp_pct REAL NOT NULL DEFAULT 0;
   ALTER TABLE series ADD COLUMN formato TEXT NOT NULL DEFAULT '{PREFIJO}{AAAA}-{N:4}';`,
+  // 11: unidad de medida y envase de los productos.
+  `ALTER TABLE productos ADD COLUMN unidad TEXT NOT NULL DEFAULT 'ud.';
+  ALTER TABLE productos ADD COLUMN envase TEXT NOT NULL DEFAULT '';`,
 ];
 
 function abrir(ruta = ':memory:') {

@@ -6,11 +6,13 @@ const METODOS = ['transferencia', 'efectivo', 'tarjeta', 'bizum', 'domiciliacion
 const SELECT_FACTURAS = `SELECT d.id, d.numero, d.fecha_emision, d.fecha_vencimiento, d.cliente_id,
     json_extract(d.cliente_snapshot, '$.nombre') AS cliente_nombre,
     d.total + COALESCE((SELECT SUM(r.total) FROM documentos r WHERE r.rectifica_id = d.id AND r.estado = 'emitida'), 0) AS total,
+    (SELECT COUNT(*) FROM documentos r WHERE r.rectifica_id = d.id AND r.estado = 'emitida') AS rectificadas,
     COALESCE((SELECT SUM(c.importe) FROM cobros c WHERE c.documento_id = d.id), 0) AS cobrado
   FROM documentos d WHERE d.tipo = 'factura' AND d.estado = 'emitida'`;
 
 // El estado se calcula, nunca se guarda. Vence "el día X": está vencida a partir del día siguiente.
-function estadoCobro({ total, cobrado, fecha_vencimiento }, hoy) {
+function estadoCobro({ total, cobrado, fecha_vencimiento, rectificadas = 0 }, hoy) {
+  if (total === 0 && rectificadas > 0) return 'anulada'; // neto 0 por rectificativas: no cuenta como cobrada ni pendiente
   if (cobrado >= total) return 'cobrada';
   if (cobrado > 0) return 'parcial';
   if (fecha_vencimiento && fecha_vencimiento < hoy) return 'vencida';
@@ -56,7 +58,7 @@ function borrar(db, id, { hoy = fechas.hoy() } = {}) {
 // Facturas con algo pendiente (pendientes, parciales y vencidas), las más urgentes primero, con totales.
 function pendientes(db, { hoy = fechas.hoy() } = {}) {
   const filas = db.prepare(`${SELECT_FACTURAS} ORDER BY d.fecha_vencimiento IS NULL, d.fecha_vencimiento, d.id`).all()
-    .map((f) => conEstado(f, hoy)).filter((f) => f.estado_cobro !== 'cobrada');
+    .map((f) => conEstado(f, hoy)).filter((f) => !['cobrada', 'anulada'].includes(f.estado_cobro));
   const suma = (l) => l.reduce((s, f) => s + f.pendiente, 0);
   const vencidas = filas.filter((f) => f.estado_cobro === 'vencida');
   return { facturas: filas, total_pendiente: suma(filas), total_vencido: suma(vencidas) };

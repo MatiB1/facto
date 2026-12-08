@@ -66,6 +66,7 @@ async function main() {
   };
   const base = config.DISENO_DEFECTO;
   for (const plantilla of config.DISENO.plantillas) await guardar(plantilla, await pdf.htmlEjemplo(db, { ...base, plantilla }));
+  for (const plantilla of ['talonario', 'clasica']) await guardar(`${plantilla}-albaran-ejemplo`, await pdf.htmlEjemplo(db, { ...base, plantilla }, 'albaran'));
   await guardar('moderna-amarillo', await pdf.htmlEjemplo(db, { ...base, plantilla: 'moderna', color: '#f2d94e' }));
 
   const original = crear('factura');

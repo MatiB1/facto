@@ -6,6 +6,7 @@ const { registrar } = require('./src/ipc');
 const pdf = require('./src/pdf');
 const recurrentes = require('./src/recurrentes');
 const backup = require('./src/backup');
+const productos = require('./src/productos');
 
 let db;
 let ventana;
@@ -24,6 +25,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     db = abrir(path.join(app.getPath('userData'), 'facto.db'));
+    productos.sembrar(db);
     // La contraseña SMTP solo se guarda cifrada con el almacén del sistema; si no está disponible, no se guarda.
     const cifrado = {
       cifrar: (texto) => {

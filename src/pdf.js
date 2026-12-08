@@ -62,7 +62,7 @@ const tablaFacturaTalonario = (doc) => `<table class="t-lineas"><thead><tr><th s
     + `<td class="num">${euros(l.precio_unitario)}</td><td class="num">${euros(l.base)}</td></tr>`).join('')
   + '</tbody></table>';
 
-// Rejilla del albarán: cada línea ocupa la fila de su producto (sin distinguir mayúsculas, tildes ni espacios); las repetidas y las que no están van a "Otros productos".
+// Rejilla del albarán: solo salen los productos con línea (bajo la cabecera de su familia, sin distinguir mayúsculas, tildes ni espacios); las repetidas y las que no están van a "Otros productos".
 function rejillaAlbaran(lineas, plantilla) {
   const filas = new Map(); // producto normalizado -> primera fila con ese nombre
   const columnas = plantilla.columnas.map((familias) => familias.map((f) => ({ ...f, filas: f.productos.map((nombre) => {
@@ -78,9 +78,20 @@ function rejillaAlbaran(lineas, plantilla) {
   const fila = (l, nombre) => `<tr><td class="num">${l ? numero(l.cantidad) : ''}</td><td>${esc(nombre)}</td><td class="num">${l ? euros(l.precio_unitario) : ''}</td></tr>`;
   const cabeceraFam = (unidad, titulo) => `<tr class="fam"><td>${esc(unidad)}</td><td colspan="2">${esc(titulo)}</td></tr>`;
   const otrosFilas = [...otros, ...Array(Math.max(0, 6 - otros.length)).fill(null)];
-  const cuerpos = columnas.map((familias, i) => familias.map((f) => cabeceraFam(f.unidad, f.titulo) + f.filas.map((r) => fila(r.linea, r.nombre)).join('')).join('')
-    + (i === columnas.length - 1 ? cabeceraFam('', 'Otros productos - Conforme el cliente') + otrosFilas.map((l) => fila(l, l?.descripcion ?? '')).join('') : ''));
-  const alto = Math.max(...columnas.map((familias, i) => 1 + familias.reduce((n, f) => n + 1 + f.productos.length, 0) + (i === columnas.length - 1 ? 1 + otrosFilas.length : 0)));
+  const familias = columnas.flat().map((f) => ({ ...f, filas: f.filas.filter((r) => r.linea) })).filter((f) => f.filas.length);
+  // Se reparten las familias (enteras) entre las columnas de la plantilla hasta llegar a su parte; "Otros productos" cierra la última.
+  const altoFam = (f) => 1 + f.filas.length, altoOtros = 1 + otrosFilas.length;
+  const parte = familias.reduce((m, f) => m + altoFam(f), altoOtros) / plantilla.columnas.length;
+  const repartidas = [[]];
+  let n = 0;
+  for (const f of familias) {
+    if (n >= parte && repartidas.length < plantilla.columnas.length) { repartidas.push([]); n = 0; }
+    repartidas.at(-1).push(f);
+    n += altoFam(f);
+  }
+  const cuerpos = repartidas.map((fams, i) => fams.map((f) => cabeceraFam(f.unidad, f.titulo) + f.filas.map((r) => fila(r.linea, r.nombre)).join('')).join('')
+    + (i === repartidas.length - 1 ? cabeceraFam('', 'Otros productos - Conforme el cliente') + otrosFilas.map((l) => fila(l, l?.descripcion ?? '')).join('') : ''));
+  const alto = Math.max(...repartidas.map((fams, i) => 1 + fams.reduce((m, f) => m + altoFam(f), 0) + (i === repartidas.length - 1 ? altoOtros : 0)));
   const cabecera = '<thead><tr><th>Cantidad</th><th>Producto</th><th>PVP</th></tr></thead>';
   // Altura de fila según las filas de la columna más larga, para que quepa en un A4.
   return `<div class="t-rejilla" style="--fila: ${Math.min(5.5, 135 / alto).toFixed(2)}mm">${cuerpos.map((c) => `<table><colgroup><col class="c1"><col><col class="c3"></colgroup>${cabecera}<tbody>${c}</tbody></table>`).join('')}</div>`;
@@ -101,7 +112,10 @@ function htmlDocumento({ doc, emisor, cliente, original, plantilla_albaran = con
     fecha_larga: fechaLarga(doc.fecha_emision), etiqueta_entrega: doc.tipo === 'albaran' ? 'DIRECCIÓN DE ENTREGA' : 'ENTREGA EN',
     cliente_localidad: (cliente.poblacion ?? '') + (cliente.pais && cliente.pais !== 'ES' ? ` (${cliente.pais})` : ''), cliente_provincia: cliente.provincia, cliente_cp: cliente.cp,
   };
+  const lineas = doc.lineas.map((l) => `<tr><td>${esc(l.descripcion)}</td><td class="num">${numero(l.cantidad)}</td><td class="num">${euros(l.precio_unitario)}</td>`
+      + `<td class="num">${l.descuento_pct ? `${numero(l.descuento_pct)} %` : ''}</td><td class="num">${l.tipo_iva} %</td><td class="num">${euros(l.base)}</td></tr>`).join('');
   const crudos = {
+    lineas,
     variables: `--acento: ${diseno.color}; --acento-texto: ${acentoTexto(diseno.color)}; --sobre-acento: ${sobreAcento(diseno.color)}; `
       + `--fuente: ${FUENTES[diseno.fuente]}; --alto-logo: ${ALTO_LOGO[diseno.logo]}mm;`,
     logo: emisor.logo ? `<div class="logo-caja"><img class="logo" src="${esc(emisor.logo)}" alt="Logo"></div>` : '',
@@ -113,15 +127,15 @@ function htmlDocumento({ doc, emisor, cliente, original, plantilla_albaran = con
     direccion_entrega: texto(doc.direccion_entrega),
     emisor_contacto_tal: lineasTexto(emisor.telefono && `Teléfono ${emisor.telefono}`, emisor.email),
     aviso_texto: texto(diseno.aviso),
-    cuerpo_tal: doc.tipo === 'albaran' ? rejillaAlbaran(doc.lineas, plantilla_albaran) : tablaFacturaTalonario(doc),
+    cuerpo_tal: diseno.plantilla === 'clasica' // la clásica conserva su tabla de líneas; cabecera y pie son los del talonario
+      ? `<table class="lineas"><thead><tr><th>Descripción</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">IVA</th><th class="num">Importe</th></tr></thead><tbody>${lineas}</tbody></table>`
+      : doc.tipo === 'albaran' ? rejillaAlbaran(doc.lineas, plantilla_albaran) : tablaFacturaTalonario(doc),
     totales_tal: doc.tipo === 'albaran' ? totalesTalonario(doc, 'izq', 'TOTAL') : totalesTalonario(doc, 'der', 'TOTAL A PAGAR'),
     fecha_operacion: doc.fecha_operacion && doc.fecha_operacion !== doc.fecha_emision ? `<div>Fecha de operación: ${fecha(doc.fecha_operacion)}</div>` : '',
     aviso: doc.tipo === 'proforma' ? '<div class="aviso">Documento sin validez fiscal</div>' : '',
     rectificada: doc.tipo === 'rectificativa'
       ? `<strong class="etiqueta">Rectifica a</strong><br>${original ? `Factura ${esc(original.numero)} de ${fecha(original.fecha_emision)}` : ''}<br>Tipo: ${esc(doc.tipo_rectificativa ?? '')} (por diferencias)<br>Motivo: ${esc(doc.motivo)}`
       : '',
-    lineas: doc.lineas.map((l) => `<tr><td>${esc(l.descripcion)}</td><td class="num">${numero(l.cantidad)}</td><td class="num">${euros(l.precio_unitario)}</td>`
-      + `<td class="num">${l.descuento_pct ? `${numero(l.descuento_pct)} %` : ''}</td><td class="num">${l.tipo_iva} %</td><td class="num">${euros(l.base)}</td></tr>`).join(''),
     cabecera_re: conRe ? '<th class="num">Rec. equiv.</th>' : '',
     desglose: doc.desglose.map((g) => `<tr><td class="num">${euros(g.base)}</td><td class="num">${g.tipo_iva} %</td><td class="num">${euros(g.cuota)}</td>`
       + `${conRe ? `<td class="num">${numero(g.tipo_re)} % · ${euros(g.cuota_re)}</td>` : ''}</tr>`).join(''),
@@ -138,7 +152,7 @@ function htmlDocumento({ doc, emisor, cliente, original, plantilla_albaran = con
   };
 
   // Una sola pasada: lo insertado (datos del usuario) no se vuelve a interpretar como marcador.
-  const talonario = diseno.plantilla === 'talonario';
+  const talonario = diseno.plantilla === 'talonario' || diseno.plantilla === 'clasica';
   const sobra = talonario ? 'estandar' : 'talonario'; // la plantilla lleva los dos cuerpos; se quita el que no toca
   return fs.readFileSync(PLANTILLA, 'utf8')
     .replace(new RegExp(`<!--${sobra}-->[\\s\\S]*?<!--/${sobra}-->`), '')

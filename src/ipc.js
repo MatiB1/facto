@@ -126,6 +126,7 @@ function registrar(ipcMain, db, deps) {
       return r.canceled ? null : ocr.leerAlbaran(r.filePaths[0], config.ajuste(db, 'plantilla_albaran'), { dirModelos: deps.dirModelos });
     },
     'documentos:rectificar': (id) => documentos.rectificar(db, id),
+    'documentos:anular': (id, motivo) => documentos.anular(db, id, motivo),
     'documentos:convertir': (id) => documentos.convertir(db, id),
     'documentos:facturarAlbaranes': (ids) => documentos.facturarAlbaranes(db, ids),
     'documentos:estadoPresupuesto': (id, estado) => documentos.estadoPresupuesto(db, id, estado),

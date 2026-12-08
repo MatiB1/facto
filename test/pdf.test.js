@@ -87,7 +87,7 @@ test('régimen exento: mención legal y apartado; recargo de equivalencia en el 
   const f = documentos.emitir(db, borrador('2026-11-02', { cliente_id: re.id }).id, HOY);
   assert.ok(sinEtiquetas(await pdf.construirHtml(db, f.id)).includes('Recargo de equivalencia (5,2 %) 5,20 €'));
   const t = sinEtiquetas(await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, plantilla: 'clasica' }));
-  assert.ok(t.includes('Rec. equiv.') && t.includes('5,2 % · 5,20 €') && t.includes('Recargo de equivalencia'));
+  assert.ok(t.includes('Recargo de equivalencia (5,2 %) 5,20 €') && t.includes('Descripción') && t.includes('Dto.')); // cabecera y pie del talonario, tabla de líneas clásica
 });
 
 test('nombre de archivo seguro para Windows', () => {
@@ -110,7 +110,8 @@ test('cada plantilla lleva los campos obligatorios y ningún QR', async () => {
     const html = await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, plantilla });
     assert.ok(html.includes(`<body class="plantilla-${plantilla}">`));
     const t = sinEtiquetas(html);
-    for (const e of [...CAMPOS_OBLIGATORIOS, plantilla === 'talonario' ? '1 NOVIEMBRE 2026' : '01/11/2026', plantilla === 'talonario' ? 'IVA 21 %' : 'Cuota IVA']) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
+    const tal = plantilla === 'talonario' || plantilla === 'clasica'; // la clásica comparte cabecera y pie con el talonario
+    for (const e of [...CAMPOS_OBLIGATORIOS, tal ? '1 NOVIEMBRE 2026' : '01/11/2026', tal ? 'IVA 21 %' : 'Cuota IVA']) assert.ok(t.includes(e), `${plantilla}: falta "${e}"`);
     assert.ok(!html.includes('QR tributario') && !html.includes('.qr'), `${plantilla}: no debe haber QR`);
     assert.ok(!html.includes('{{'));
   }
@@ -177,9 +178,11 @@ test('talonario factura: caja del cliente con entrega, fila de albaranes y descu
     'Cantidad', 'Producto', 'PVP', 'Importe', 'Sumas 100,00 €', 'Dto. pronto pago (10 %) -10,00 €', 'Base imponible 90,00 €', 'IVA 21 % 18,90 €', 'TOTAL A PAGAR']) {
     assert.ok(t.includes(x), `falta "${x}" en: ${t}`);
   }
-  // en otras plantillas la entrega va en el bloque del cliente y los descuentos también salen
+  // la clásica lleva la misma cabecera y pie, con su tabla de líneas; en otras plantillas la entrega va en el bloque del cliente
   const c = sinEtiquetas(await pdf.construirHtml(db, e.id, { ...DISENO_DEFECTO, plantilla: 'clasica' }));
-  assert.ok(c.includes('Entrega en Calle Almacén 3 28002 Madrid') && c.includes('Sumas 100,00 €') && c.includes('Dto. pronto pago (10 %)'));
+  assert.ok(c.includes('ENTREGA EN: Calle Almacén 3 28002 Madrid') && c.includes('Sumas 100,00 €') && c.includes('Dto. pronto pago (10 %)') && c.includes('TOTAL A PAGAR') && c.includes('Descripción'));
+  const m = sinEtiquetas(await pdf.construirHtml(db, e.id, { ...DISENO_DEFECTO, plantilla: 'moderna' }));
+  assert.ok(m.includes('Entrega en Calle Almacén 3 28002 Madrid') && m.includes('Sumas 100,00 €') && m.includes('Dto. pronto pago (10 %)'));
   const sin = sinEtiquetas(await pdf.construirHtml(db, emitir('2026-11-03').id));
   assert.ok(!sin.includes('Dto. pronto pago') && !sin.includes('Sumas') && !sin.includes('ALBARÁN Nº'));
 });
@@ -195,10 +198,13 @@ test('talonario albarán: la línea rellena su fila (sin tildes ni mayúsculas);
   const grid = html.slice(html.indexOf('t-rejilla"'));
   const filas = [...grid.matchAll(/<tr><td class="num">([^<]*)<\/td><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
   assert.deepEqual(filas.find((f) => f[1] === 'Jabón lavavajillas máquina'), ['4', 'Jabón lavavajillas máquina', '12,50 €']);
-  const otros = filas.slice(filas.findIndex((f) => f[1] === 'Servilletas') + 1);
+  const otros = filas.slice(1); // la única fila de producto va primero; después, Otros productos
   assert.deepEqual(otros.slice(0, 2), [['1', 'Jabón lavavajillas máquina', '9,99 €'], ['2', 'Producto raro', '5,00 €']]);
   assert.equal(otros.length, 6, 'mínimo 6 filas en Otros productos');
   assert.ok(html.includes('Otros productos - Conforme el cliente') && html.includes('Línea de Productos Químicos') && html.includes('DIRECCIÓN DE ENTREGA'));
+  // solo salen los productos del albarán y las familias que los tienen
+  assert.equal(filas[0][1], 'Jabón lavavajillas máquina');
+  assert.ok(!html.includes('Lejía') && !html.includes('Línea Celulosa') && !html.includes('Servilletas'));
   assert.ok(!html.includes('{{'));
 });
 

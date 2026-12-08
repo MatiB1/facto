@@ -6,7 +6,7 @@ import { dialogoEnvio } from './envio.js';
 import { importarAlbaran } from './importar-albaran.js';
 
 const ESTADOS = [['', 'Todos'], ['borrador', 'Borrador'], ['emitida', 'Emitida']];
-const ESTADOS_FACTURA = [...ESTADOS, ['pendiente', 'Pendiente de cobro'], ['parcial', 'Cobro parcial'], ['cobrada', 'Cobrada'], ['vencida', 'Vencida']];
+const ESTADOS_FACTURA = [...ESTADOS, ['pendiente', 'Pendiente de cobro'], ['parcial', 'Cobro parcial'], ['cobrada', 'Cobrada'], ['vencida', 'Vencida'], ['anulada', 'Anulada']];
 const ESTADOS_ALBARAN = [...ESTADOS, ['pendiente', 'Pendiente de facturar'], ['facturado', 'Facturado']];
 const ENVIO = { ok: ['enviado', 'ok', 'Enviada'], error: ['error', 'alerta', 'Error al enviar'] };
 

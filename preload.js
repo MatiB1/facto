@@ -9,7 +9,7 @@ const DOMINIOS = {
   clientes: ['listar', 'obtener', 'guardar', 'borrar', 'importar', 'plantilla'],
   productos: ['listar', 'obtener', 'guardar', 'borrar'],
   regimenes: ['listar'],
-  documentos: ['nuevo', 'obtener', 'guardar', 'borrar', 'emitir', 'duplicar', 'listar', 'calcular', 'verPdf', 'guardarPdf', 'rectificar', 'convertir', 'facturarAlbaranes', 'leerAlbaranFoto', 'estadoPresupuesto'],
+  documentos: ['nuevo', 'obtener', 'guardar', 'borrar', 'emitir', 'duplicar', 'listar', 'calcular', 'verPdf', 'guardarPdf', 'rectificar', 'anular', 'convertir', 'facturarAlbaranes', 'leerAlbaranFoto', 'estadoPresupuesto'],
   cobros: ['resumen', 'listar', 'registrar', 'marcarCobrada', 'borrar', 'pendientes'],
   inicio: ['resumen'],
   asistente: ['preguntar', 'sugerencias'],

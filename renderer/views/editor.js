@@ -112,6 +112,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
 
   // --- Líneas ---
   const tbody = el('tbody', {});
+  const productos = emitida ? [] : await window.api.productos.listar({});
   const entrada = (nombre, valor, etiqueta, extra = {}) => el('input', { name: nombre, value: valor, 'aria-label': etiqueta, ...extra });
   const celdaNum = (nombre, valor, etiqueta) => el('td', {}, entrada(nombre, valor, etiqueta, { inputMode: 'decimal', 'data-num': '' }));
   const actualizarOrden = () => [...tbody.rows].forEach((tr, i, filas) => {
@@ -130,7 +131,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
         botonIcono('Subir', 'arriba', { 'data-orden': '', onclick: (ev) => mover(tr, ev, () => tr.previousElementSibling?.before(tr)) }),
         botonIcono('Bajar', 'abajo', { 'data-orden': '', onclick: (ev) => mover(tr, ev, () => tr.nextElementSibling?.after(tr)) }))),
       el('td', {}, entrada('descripcion', l.descripcion ?? '', 'Concepto', { required: true, ...(esAlbaran && { autocomplete: 'off' }) })),
-      celdaNum('cantidad', String(l.cantidad ?? 1).replace('.', ','), 'Cantidad'),
+      el('td', {}, entrada('cantidad', String(l.cantidad ?? 1).replace('.', ','), 'Cantidad', { inputMode: 'decimal', 'data-num': '' }), el('span', { className: 'unidad-linea' })),
       celdaNum('precio', l.precio_unitario == null ? '' : aTextoEditable(l.precio_unitario), 'Precio unidad'),
       celdaNum('descuento', String(l.descuento_pct ?? 0).replace('.', ','), 'Descuento %'),
       el('td', {}, el('select', { name: 'tipo_iva', 'aria-label': 'IVA' }, IVA.map(([v, t]) => el('option', { value: v, selected: v === Number(l.tipo_iva ?? defectos.iva) }, t)))),
@@ -138,13 +139,26 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       el('td', {}, !emitida && botonIcono('Quitar línea', 'papelera', { 'data-variante': 'peligro', onclick: () => { tr.remove(); cambioLineas(); } })));
     if (l.producto_id) tr.dataset.producto = l.producto_id;
     if (esAlbaran) tr.querySelector('[name=descripcion]').setAttribute('list', 'productos-albaran');
+    vincular(tr, false);
     return tr;
   };
+  // Si el concepto coincide con un producto: guarda su id, muestra su unidad y, con el precio vacío o a 0, pone el precio e IVA por defecto.
+  function vincular(tr, rellenar) {
+    const nombre = tr.querySelector('[name=descripcion]').value.trim().toLowerCase();
+    const p = nombre && productos.find((x) => x.descripcion.trim().toLowerCase() === nombre);
+    tr.querySelector('.unidad-linea').textContent = p ? p.unidad : '';
+    if (!p) return false;
+    tr.dataset.producto = p.id;
+    const precio = tr.querySelector('[name=precio]');
+    if (!rellenar || (precio.value.trim() && aCentimos(precio.value) !== 0)) return false;
+    precio.value = aTextoEditable(p.precio);
+    tr.querySelector('[name=tipo_iva]').value = p.tipo_iva;
+    return true;
+  }
   // Albarán: los productos de la plantilla de albarán se sugieren al escribir el concepto (atributo `list`: la propiedad es de solo lectura).
-  const sugerencias = el('datalist', { id: 'productos-albaran' }, ajustes.plantilla_albaran.columnas.flat().flatMap((fam) => fam.productos).map((p) => el('option', { value: p })));
+  const sugerencias = el('datalist', { id: 'productos-albaran' }, productos.map((p) => el('option', { value: p.descripcion })));
   tbody.append(...doc.lineas.map(filaLinea));
   const anadirLinea = (l) => { tbody.append(filaLinea(l)); aplicarRegimen(); cambioLineas(); };
-  const productos = emitida ? [] : await window.api.productos.listar({});
   const catalogo = dialogoCatalogo(productos, (p) => anadirLinea({ producto_id: p.id, descripcion: p.descripcion, cantidad: 1, precio_unitario: p.precio, tipo_iva: p.tipo_iva }));
 
   // --- Totales ---
@@ -233,6 +247,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
   const original = doc.rectifica_id ? await window.api.documentos.obtener(doc.rectifica_id) : null;
 
   const cobros = emitida && doc.tipo === 'factura' ? await seccionCobros(doc.id, mensajes) : null;
+  const anulada = cobros && (await window.api.cobros.resumen(doc.id)).estado_cobro === 'anulada';
   const datosEnvio = { id: doc.id, numero: doc.numero, cliente_nombre: cliente?.nombre, total: doc.total };
   const seccionEnvios = el('section', { 'aria-labelledby': 't-envios', hidden: true });
   const pintarEnvios = async () => {
@@ -398,12 +413,24 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       grupo(verPdf, guardarPdf, duplicar, ['factura', 'rectificativa', 'albaran'].includes(doc.tipo) && boton('Eliminar', { 'data-variante': 'peligro', onclick: borrarEmitido }, 'papelera'), doc.tipo === 'factura' && boton('Rectificar', { 'data-variante': 'sutil', onclick: async () => {
         let r;
         if (await intentar(mensajes, async () => { r = await window.api.documentos.rectificar(doc.id); })) location.hash = `#/facturas/${r.id}`;
-      } }, 'factura')),
+      } }, 'factura'), doc.tipo === 'factura' && !anulada && boton('Anular factura', { 'data-variante': 'peligro', onclick: async () => {
+        if (!(await confirmar({ titulo: '¿Anular esta factura?', texto: 'Se emitirá una factura rectificativa por el importe total en negativo. No se puede deshacer.', aceptar: 'Sí, anular', variante: 'peligro-principal' }))) return;
+        let r;
+        if (await intentar(mensajes, async () => { r = await window.api.documentos.anular(doc.id); })) location.hash = `#/facturas/${r.id}`;
+      } }, 'papelera')),
     ];
   }
 
   form.append(columna, el('aside', { className: 'panel-totales', 'aria-label': 'Totales' }, el('h2', {}, 'Resumen'), zonaTotales, acciones, mensajes));
   form.addEventListener('input', recalcular);
+  // El precio por defecto se rellena al elegir de la lista o al salir del campo, no mientras se teclea un nombre que es prefijo de otro.
+  const alCambiarConcepto = (ev) => {
+    if (ev.target.name !== 'descripcion') return;
+    const elegido = ev.type === 'change' || !ev.inputType || ev.inputType === 'insertReplacementText';
+    if (vincular(ev.target.closest('tr'), elegido)) recalcular();
+  };
+  tbody.addEventListener('input', alCambiarConcepto);
+  tbody.addEventListener('change', alCambiarConcepto);
   form.elements.fecha_emision?.addEventListener('change', () => {
     const v = form.elements.fecha_vencimiento;
     if (v.value === sumarDias(emisionPrevia, diasVencimiento()) && form.elements.fecha_emision.value) v.value = sumarDias(form.elements.fecha_emision.value, diasVencimiento());

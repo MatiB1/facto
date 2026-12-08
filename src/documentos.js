@@ -206,6 +206,20 @@ function rectificar(db, facturaId, opciones) {
   }, opciones);
 }
 
+// Anula una factura emitida con una rectificativa R1 por el total en negativo, emitida en la misma transacción.
+function anular(db, facturaId, motivo, opciones) {
+  return db.transaction(() => {
+    const f = obtener(db, facturaId);
+    if (f?.tipo !== 'factura' || f.estado !== 'emitida') throw new Error('Solo se puede anular una factura emitida.');
+    const neto = cobros.resumen(db, facturaId);
+    if (neto.estado_cobro === 'anulada') throw new Error('La factura ya está anulada.');
+    if (neto.total !== f.total) throw new Error('La factura ya tiene rectificativas emitidas; anúlala con una rectificativa manual.');
+    const r = rectificar(db, facturaId, opciones);
+    guardar(db, { ...r, motivo: String(motivo ?? '').trim() || 'Operación anulada: el cliente canceló el servicio' });
+    return emitir(db, r.id, opciones);
+  })();
+}
+
 // Presupuesto o proforma emitido -> borrador de factura enlazado (origen_id). El presupuesto pasa a aceptado.
 function convertir(db, id, opciones) {
   const o = obtener(db, id);
@@ -279,4 +293,4 @@ function listar(db, { tipos = TIPOS, estado, desde, hasta, cliente_id, texto, es
     .filter((d) => !estado_cobro || d.estado_cobro === estado_cobro);
 }
 
-module.exports = { nuevo, obtener, guardar, borrar, emitir, crearBorradorDesde, rectificar, convertir, facturarAlbaranes, estadoPresupuesto, listar, calcularDocumento, serieDeTipo, TIPOS, FISCALES };
+module.exports = { nuevo, obtener, guardar, borrar, emitir, crearBorradorDesde, rectificar, anular, convertir, facturarAlbaranes, estadoPresupuesto, listar, calcularDocumento, serieDeTipo, TIPOS, FISCALES };

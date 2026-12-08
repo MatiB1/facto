@@ -48,4 +48,7 @@ test('la migración 9 conserva líneas, cobros y registros de una factura emitid
   // migración 10: columnas nuevas con valores neutros para lo ya existente
   assert.deepEqual(db.prepare('SELECT direccion_entrega, descuento_pp_pct FROM documentos WHERE id = 1').get(), { direccion_entrega: '', descuento_pp_pct: 0 });
   assert.equal(db.prepare('SELECT formato FROM series WHERE id = 1').get().formato, '{PREFIJO}{AAAA}-{N:4}');
+  // migración 11: unidad y envase con valores neutros
+  db.prepare("INSERT INTO productos (descripcion, precio, tipo_iva) VALUES ('P', 100, 21)").run();
+  assert.deepEqual(db.prepare('SELECT unidad, envase FROM productos').get(), { unidad: 'ud.', envase: '' });
 });

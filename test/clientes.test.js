@@ -34,6 +34,30 @@ test('CRUD de productos', () => {
   assert.equal(productos.listar(db).length, 0);
 });
 
+test('productos: unidad (ud./l./kg) y envase', () => {
+  const db = abrir();
+  const p = productos.guardar(db, { descripcion: 'Lejía', precio: 300, tipo_iva: 21 });
+  assert.deepEqual([p.unidad, p.envase], ['ud.', '']);
+  const q = productos.guardar(db, { id: p.id, descripcion: 'Lejía', precio: 300, tipo_iva: 21, unidad: 'l.', envase: ' Garrafa 3 l ' });
+  assert.deepEqual([q.unidad, q.envase], ['l.', 'Garrafa 3 l']);
+  assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 1, unidad: 'm' }), /unidad/);
+});
+
+test('productos: la plantilla del albarán se siembra una sola vez', () => {
+  const db = abrir();
+  const existente = productos.guardar(db, { descripcion: 'Lejía', precio: 250, tipo_iva: 10 });
+  productos.sembrar(db);
+  const todos = productos.listar(db);
+  const total = require('../src/config').PLANTILLA_ALBARAN_DEFECTO.columnas.flat().flatMap((f) => f.productos).length;
+  assert.equal(todos.length, total);
+  assert.equal(productos.obtener(db, existente.id).precio, 250); // el que ya existía no se toca
+  const por = (d) => todos.find((x) => x.descripcion === d);
+  assert.deepEqual([por('Desengrasante universal').unidad, por('Servilletas').unidad, por('Servilletas').precio, por('Servilletas').tipo_iva], ['l.', 'ud.', 0, 21]);
+  productos.borrar(db, por('Servilletas').id);
+  productos.sembrar(db);
+  assert.equal(productos.listar(db).length, total - 1); // no reaparece
+});
+
 test('importar xlsx: válidas, NIF inválido, sin nombre y duplicados', async () => {
   const db = abrir();
   const r = await importarClientes(db, fixture('clientes.xlsx'));

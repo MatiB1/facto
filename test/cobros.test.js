@@ -48,7 +48,23 @@ test('una rectificativa reduce lo pendiente de la factura', () => {
   const rect = documentos.guardar(e.db, { ...documentos.rectificar(e.db, f.id, { hoy: '2026-11-05' }), tipo_rectificativa: 'R1', motivo: 'Anulación total' });
   documentos.emitir(e.db, rect.id, EMIT);
   const r = cobros.resumen(e.db, f.id, '2026-12-31');
-  assert.deepEqual([r.total, r.pendiente, r.estado_cobro], [0, 0, 'cobrada']); // 106,00 - 106,00
+  assert.deepEqual([r.total, r.pendiente, r.estado_cobro], [0, 0, 'anulada']); // 106,00 - 106,00
+});
+
+test('anular emite una rectificativa por el total en negativo y la factura pasa a anulada', () => {
+  const e = entorno();
+  const f = factura(e);
+  const r = documentos.anular(e.db, f.id, '', { hoy: '2026-11-05' });
+  assert.deepEqual([r.tipo, r.estado, r.tipo_rectificativa, r.rectifica_id, r.total], ['rectificativa', 'emitida', 'R1', f.id, -f.total]);
+  assert.match(r.motivo, /cliente canceló/);
+  assert.equal(cobros.resumen(e.db, f.id, '2026-12-31').estado_cobro, 'anulada');
+  assert.equal(cobros.pendientes(e.db, { hoy: '2026-12-31' }).facturas.length, 0);
+  assert.throws(() => documentos.anular(e.db, f.id, '', { hoy: '2026-11-05' }), /ya está anulada/);
+});
+
+test('anular falla con un borrador', () => {
+  const e = entorno();
+  assert.throws(() => documentos.anular(e.db, e.borrador('2026-11-01').id), /factura emitida/);
 });
 
 test('pendientes: solo lo no cobrado, vencidas primero y con totales', () => {

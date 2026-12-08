@@ -3,7 +3,7 @@ import { aTextoEditable, aCentimos } from '../format.js';
 
 // Vista de listado + alta/edición para una entidad simple.
 // def: { ruta, api, nombreEntidad, plural, columnas: [[cabecera, fila => texto, num?]],
-//        campos: [{ nombre, etiqueta, tipo, opciones, requerido, min, max }], vacio: valores iniciales,
+//        campos: [{ nombre, etiqueta, tipo, opciones, requerido, min, max, ayuda }], vacio: valores iniciales,
 //        extras?: (recargar) => nodo,
 //        ficha?: { grupos: [titulo...] (cada campo lleva `grupo`; los de `desplegables` van en un <details>), desplegables?: [titulo],
 //                  titulo(actual), acciones?(id), lateral?(id) => Promise<nodo>, errores?: [[regex, campo]] } }
@@ -46,13 +46,13 @@ function controlCampo(c, valor) {
 
 function tipoCampo(c, valor) {
   if (c.tipo === 'segmentos') return campoSegmentos(c.etiqueta, c.nombre, c.opciones, valor ?? c.opciones[0][0]);
-  if (c.tipo === 'select') return campoSelect(c.etiqueta, c.nombre, c.opciones, valor ?? '');
+  if (c.tipo === 'select') return campoSelect(c.etiqueta, c.nombre, c.opciones, valor ?? '', c.ayuda);
   if (c.tipo === 'checkbox') return casilla(c.etiqueta, c.nombre, { checked: !!valor });
   if (c.tipo === 'textarea') return campoArea(c.etiqueta, c.nombre, { value: valor ?? '' });
   const props = { required: !!c.requerido, value: valor ?? '' };
   if (c.tipo === 'euros') { props.value = valor == null ? '' : aTextoEditable(valor); props.inputMode = 'decimal'; props['data-num'] = ''; }
   if (c.tipo === 'number') Object.assign(props, { type: 'number', min: c.min, max: c.max });
-  return campo(c.etiqueta, c.nombre, props);
+  return campo(c.etiqueta, c.nombre, props, c.ayuda);
 }
 
 async function formulario(contenedor, def, id) {
