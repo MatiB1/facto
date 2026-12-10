@@ -7,6 +7,7 @@ const DOMINIOS = {
   verifactu: ['listar', 'verificar'],
   series: ['listar', 'crear', 'actualizar'],
   clientes: ['listar', 'obtener', 'guardar', 'borrar', 'importar', 'plantilla'],
+  locales: ['listar', 'guardar', 'borrar'],
   productos: ['listar', 'obtener', 'guardar', 'borrar', 'importar', 'confirmarImportacion'],
   regimenes: ['listar'],
   documentos: ['nuevo', 'obtener', 'guardar', 'borrar', 'emitir', 'duplicar', 'listar', 'calcular', 'verPdf', 'guardarPdf', 'rectificar', 'anular', 'convertir', 'facturarAlbaranes', 'leerAlbaranFoto', 'estadoPresupuesto'],

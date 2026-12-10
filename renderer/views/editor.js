@@ -108,6 +108,22 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
         alCrear: (texto) => alta.abrir(texto),
       }));
     }
+    pintarLocales();
+  };
+  // Si el cliente tiene locales, elegir uno rellena la dirección de entrega (el documento solo guarda ese texto).
+  const zonaLocales = el('div');
+  const pintarLocales = async () => {
+    const id = cliente?.id;
+    const lista = !emitida && id ? await window.api.locales.listar(id) : [];
+    if (id !== cliente?.id) return; // cambió de cliente mientras se cargaba
+    const selector = campoSelect('Local', 'local', [['', 'Elegir un local…'], ...lista.map((l) => [l.id, l.nombre])], '');
+    selector.querySelector('select').addEventListener('change', (ev) => {
+      const l = lista.find((x) => String(x.id) === ev.target.value);
+      if (!l) return;
+      const poblacion = `${[l.cp, l.poblacion].filter(Boolean).join(' ')}${l.provincia ? ` (${l.provincia})` : ''}`.trim();
+      form.elements.direccion_entrega.value = [l.nombre, l.direccion, poblacion, l.telefono].filter(Boolean).join('\n');
+    });
+    rellenar(zonaLocales, lista.length > 0 && selector);
   };
 
   // --- Líneas ---
@@ -138,6 +154,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       el('td', num, el('strong', { className: 'base' }, l.base == null ? '' : `${aEuros(l.base)} €`)),
       el('td', {}, !emitida && botonIcono('Quitar línea', 'papelera', { 'data-variante': 'peligro', onclick: () => { tr.remove(); cambioLineas(); } })));
     if (l.producto_id) tr.dataset.producto = l.producto_id;
+    if (l.albaran_id) tr.dataset.albaran = l.albaran_id; // el PDF agrupa las líneas por albarán
     if (esAlbaran) tr.querySelector('[name=descripcion]').setAttribute('list', 'productos-albaran');
     vincular(tr, false);
     return tr;
@@ -170,6 +187,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
     precio_unitario: aCentimos(tr.querySelector('[name=precio]').value),
     descuento_pct: decimal(tr.querySelector('[name=descuento]').value),
     tipo_iva: Number(tr.querySelector('[name=tipo_iva]').value),
+    albaran_id: tr.dataset.albaran ? Number(tr.dataset.albaran) : null,
   }));
   const leerDatos = () => {
     const f = form.elements;
@@ -274,7 +292,7 @@ async function construir({ contenedor, def, doc, rec, regimenes, series, emisor,
       campoOpciones('Tipo de corrección', 'tipo_rectificativa', RECTIFICATIVAS, doc.tipo_rectificativa ?? 'R1'),
       campoArea('Motivo de la corrección', 'motivo', { value: f('motivo'), required: true, rows: 2 }, 'Aparecerá en la factura'))),
     el('fieldset', { id: 'cli' }, el('legend', {}, 'Cliente'), hiddenCliente, zonaCliente),
-    bloq(el('fieldset', {}, el('legend', {}, 'Entrega'),
+    bloq(el('fieldset', {}, el('legend', {}, 'Entrega'), zonaLocales,
       campoArea('Dirección de entrega', 'direccion_entrega', { value: f('direccion_entrega'), rows: 2 }, 'Opcional. Si la dejas vacía, no sale en el PDF.'))),
     !esPlantilla && bloq(el('fieldset', {}, el('legend', {}, 'Serie y fechas'),
       el('div', { className: 'rejilla-campos', 'data-ayuda': 'debajo' },

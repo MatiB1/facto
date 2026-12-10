@@ -1,4 +1,4 @@
-import { el, intentar, rellenar, boton, tabla, vacio, icono, num, accionesCabecera } from '../ui.js';
+import { el, intentar, rellenar, boton, tabla, vacio, icono, num, accionesCabecera, campo, ancho, dialogo, confirmar } from '../ui.js';
 import { aEuros, aFecha } from '../format.js';
 import { vistaCrud } from './crud.js';
 import { insigniaEstado } from './documentos.js';
@@ -56,6 +56,51 @@ async function documentosDe(id) {
       : vacio('factura', 'Todavía no hay documentos', null));
 }
 
+// «Locales» en la ficha: establecimientos del cliente para rellenar la dirección de entrega de sus documentos.
+const CAMPOS_LOCAL = ['nombre', 'direccion', 'cp', 'poblacion', 'provincia', 'telefono'];
+async function localesDe(clienteId) {
+  const zona = el('div');
+  const mensajes = el('div');
+  const errores = el('div');
+  let editando = null;
+  const dlg = dialogo({
+    titulo: 'Local',
+    cuerpo: [el('div', { className: 'rejilla-campos' },
+      ancho(campo('Nombre', 'nombre', { required: true }), 'completo'), ancho(campo('Calle y número', 'direccion'), 'completo'),
+      campo('Código postal', 'cp'), campo('Población', 'poblacion'), campo('Provincia', 'provincia'), campo('Teléfono', 'telefono')), errores],
+    pie: [el('button', { type: 'button', 'data-variante': 'sutil', onclick: () => dlg.dialogo.close() }, 'Cancelar'),
+      el('button', { type: 'submit', 'data-variante': 'principal' }, 'Guardar local')],
+  });
+  const abrir = (l) => {
+    editando = l;
+    errores.replaceChildren();
+    dlg.form.querySelector('h2').textContent = l ? 'Editar local' : 'Nuevo local';
+    for (const k of CAMPOS_LOCAL) dlg.form.elements[k].value = l?.[k] ?? '';
+    dlg.dialogo.showModal();
+  };
+  const pintar = async () => {
+    const lista = await window.api.locales.listar(clienteId);
+    rellenar(zona, lista.length
+      // Botones bajo el nombre: el lateral es estrecho y en otra columna se salían del panel.
+      ? tabla(['Local'], lista.map((l) => el('tr', {},
+        el('td', {}, el('strong', {}, l.nombre), [l.direccion, l.poblacion].some(Boolean) && [el('br'), el('small', {}, [l.direccion, l.poblacion].filter(Boolean).join(', '))],
+          el('br'), boton('Editar', { 'data-tamano': 'pequeno', onclick: () => abrir(l) }), ' ',
+          boton('Borrar', { 'data-variante': 'peligro', 'data-tamano': 'pequeno', onclick: async () => {
+            if (!(await confirmar({ titulo: '¿Borrar este local?', texto: `Se borrará «${l.nombre}». Los documentos ya hechos no cambian.`, aceptar: 'Sí, borrar', variante: 'peligro-principal' }))) return;
+            if (await intentar(mensajes, () => window.api.locales.borrar(l.id))) await pintar();
+          } }, 'papelera')))), { libre: true })
+      : el('div', { className: 'vacio', 'data-tamano': 'pequeno' }, el('p', {}, 'Si tiene varios establecimientos, añádelos para elegirlos como dirección de entrega.')));
+  };
+  dlg.form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const datos = { id: editando?.id, cliente_id: clienteId, ...Object.fromEntries(CAMPOS_LOCAL.map((k) => [k, dlg.form.elements[k].value])) };
+    if (await intentar(errores, () => window.api.locales.guardar(datos))) { dlg.dialogo.close(); await pintar(); }
+  });
+  await pintar();
+  return el('section', { 'aria-labelledby': 't-locales' }, el('h2', { id: 't-locales' }, 'Locales'), zona,
+    el('p', {}, boton('Añadir local', { 'data-variante': 'sutil', onclick: () => abrir(null) }, 'mas')), mensajes, dlg.dialogo);
+}
+
 const crud = vistaCrud({
   ruta: 'clientes', api: 'clientes', nombreEntidad: 'cliente', plural: 'clientes', titulo: 'Clientes', icono: 'clientes',
   columnas: [['Nombre', (c) => c.nombre], ['NIF', (c) => c.nif], ['Población', (c) => c.poblacion], ['Email', (c) => c.email]],
@@ -65,7 +110,7 @@ const crud = vistaCrud({
     desplegables: ['Condiciones especiales'],
     titulo: (c) => c.nombre,
     acciones: (id) => boton('Nueva factura para este cliente', { href: `#/facturas/nuevo?cliente=${id}`, 'data-variante': 'principal' }, 'mas'),
-    lateral: documentosDe,
+    lateral: async (id) => { const aside = await documentosDe(id); aside.append(await localesDe(id)); return aside; },
     errores: [[/NIF|identificaci/i, 'nif']],
   },
   campos: [

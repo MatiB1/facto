@@ -5,6 +5,7 @@ const os = require('node:os');
 const { abrir } = require('../src/db');
 const clientes = require('../src/clientes');
 const productos = require('../src/productos');
+const locales = require('../src/locales');
 const { importarClientes, plantillaClientes } = require('../src/excel');
 
 const fixture = (f) => path.join(__dirname, 'fixtures', f);
@@ -93,4 +94,19 @@ test('importar: las filas rechazadas llevan el nombre que traían', async () => 
   assert.equal(typeof r.rechazadas.find((x) => x.fila === 4).nombre, 'string');
   assert.notEqual(r.rechazadas.find((x) => x.fila === 4).nombre, '');
   assert.equal(r.rechazadas.find((x) => x.fila === 6).nombre, ''); // la rechazada por no tener nombre
+});
+
+test('locales de un cliente: guardar, listar, borrar y cascada al borrar el cliente', () => {
+  const db = abrir();
+  const c = clientes.guardar(db, { nombre: 'Restauración SL' });
+  const bar = locales.guardar(db, { cliente_id: c.id, nombre: ' Bar Paquito ', telefono: '600000000' });
+  locales.guardar(db, { cliente_id: c.id, nombre: 'Asador' });
+  assert.equal(bar.nombre, 'Bar Paquito');
+  assert.deepEqual(locales.listar(db, c.id).map((l) => l.nombre), ['Asador', 'Bar Paquito']);
+  assert.equal(locales.guardar(db, { id: bar.id, nombre: 'Bar Paco', cp: '41001' }).cp, '41001');
+  assert.throws(() => locales.guardar(db, { cliente_id: c.id, nombre: '  ' }), /nombre/);
+  locales.borrar(db, bar.id);
+  assert.deepEqual(locales.listar(db, c.id).map((l) => l.nombre), ['Asador']);
+  clientes.borrar(db, c.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM locales').get().n, 0);
 });

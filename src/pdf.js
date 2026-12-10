@@ -56,10 +56,20 @@ const totalesTalonario = (doc, lado, etiqueta) => `<div class="t-totales ${lado}
   doc.retencion ? [`Retención IRPF (${numero(doc.irpf_pct)} %)`, euros(-doc.retencion)] : null,
 ].filter(Boolean).map(filaTotal).join('')}<div class="total"><span>${etiqueta}</span><span>${euros(doc.total)}</span></div></div>`;
 
+// Pinta las líneas con una cabecera cada vez que empieza un albarán; las añadidas a mano (sin albaran_id) van sin cabecera.
+const conAlbaranes = (doc, fila, cabecera) => {
+  const albaranes = new Map((doc.albaranes ?? []).map((a) => [a.id, a]));
+  return doc.lineas.map((l, i) => {
+    const a = l.albaran_id !== doc.lineas[i - 1]?.albaran_id && albaranes.get(l.albaran_id);
+    return (a ? cabecera(`Nº albarán: ${esc(a.numero)} — Fecha albarán: ${fecha(a.fecha_emision)}`) : '') + fila(l);
+  }).join('');
+};
+
 const tablaFacturaTalonario = (doc) => `<table class="t-lineas"><thead><tr><th style="width:22mm">Cantidad</th><th>Producto</th><th class="num">PVP</th><th class="num">Importe</th></tr></thead><tbody>`
-  + (doc.albaranes?.length ? `<tr class="alb"><td></td><td colspan="3">ALBARÁN Nº ${doc.albaranes.map((a) => esc(a.numero)).join(', ')}</td></tr>` : '')
-  + doc.lineas.map((l) => `<tr><td>${numero(l.cantidad)}</td><td>${esc(l.descripcion)}${l.descuento_pct ? ` <small>(Dto. ${numero(l.descuento_pct)} %)</small>` : ''}</td>`
-    + `<td class="num">${euros(l.precio_unitario)}</td><td class="num">${euros(l.base)}</td></tr>`).join('')
+  // facturas anteriores a albaran_id en las líneas: una sola fila con todos los albaranes
+  + (doc.albaranes?.length && !doc.lineas.some((l) => l.albaran_id) ? `<tr class="alb"><td></td><td colspan="3">ALBARÁN Nº ${doc.albaranes.map((a) => esc(a.numero)).join(', ')}</td></tr>` : '')
+  + conAlbaranes(doc, (l) => `<tr><td>${numero(l.cantidad)}</td><td>${esc(l.descripcion)}${l.descuento_pct ? ` <small>(Dto. ${numero(l.descuento_pct)} %)</small>` : ''}</td>`
+    + `<td class="num">${euros(l.precio_unitario)}</td><td class="num">${euros(l.base)}</td></tr>`, (t) => `<tr class="alb"><td></td><td colspan="3">${t}</td></tr>`)
   + '</tbody></table>';
 
 // Rejilla del albarán: solo salen los productos con línea (bajo la cabecera de su familia, sin distinguir mayúsculas, tildes ni espacios); las repetidas y las que no están van a "Otros productos".
@@ -112,8 +122,9 @@ function htmlDocumento({ doc, emisor, cliente, original, plantilla_albaran = con
     fecha_larga: fechaLarga(doc.fecha_emision), etiqueta_entrega: doc.tipo === 'albaran' ? 'DIRECCIÓN DE ENTREGA' : 'ENTREGA EN',
     cliente_localidad: (cliente.poblacion ?? '') + (cliente.pais && cliente.pais !== 'ES' ? ` (${cliente.pais})` : ''), cliente_provincia: cliente.provincia, cliente_cp: cliente.cp,
   };
-  const lineas = doc.lineas.map((l) => `<tr><td>${esc(l.descripcion)}</td><td class="num">${numero(l.cantidad)}</td><td class="num">${euros(l.precio_unitario)}</td>`
-      + `<td class="num">${l.descuento_pct ? `${numero(l.descuento_pct)} %` : ''}</td><td class="num">${l.tipo_iva} %</td><td class="num">${euros(l.base)}</td></tr>`).join('');
+  const lineas = conAlbaranes(doc, (l) => `<tr><td>${esc(l.descripcion)}</td><td class="num">${numero(l.cantidad)}</td><td class="num">${euros(l.precio_unitario)}</td>`
+      + `<td class="num">${l.descuento_pct ? `${numero(l.descuento_pct)} %` : ''}</td><td class="num">${l.tipo_iva} %</td><td class="num">${euros(l.base)}</td></tr>`,
+    (t) => `<tr class="alb"><td colspan="6"><strong>${t}</strong></td></tr>`);
   const crudos = {
     lineas,
     variables: `--acento: ${diseno.color}; --acento-texto: ${acentoTexto(diseno.color)}; --sobre-acento: ${sobreAcento(diseno.color)}; `

@@ -13,7 +13,7 @@ const TIPOS = ['factura', 'rectificativa', 'presupuesto', 'proforma', 'albaran']
 const FISCALES = ['factura', 'rectificativa']; // con efectos fiscales: numeración correlativa, inmutables, registro Verifactu
 const CAMPOS = ['tipo', 'serie_id', 'fecha_emision', 'fecha_operacion', 'fecha_vencimiento', 'cliente_id', 'regimen',
   'apartado_exencion', 'irpf_pct', 'forma_pago', 'notas', 'rectifica_id', 'tipo_rectificativa', 'motivo', 'origen_id', 'recurrente_id'];
-const COLUMNAS_LINEA = 'id, orden, producto_id, descripcion, cantidad, precio_unitario, descuento_pct, tipo_iva, base';
+const COLUMNAS_LINEA = 'id, orden, producto_id, descripcion, cantidad, precio_unitario, descuento_pct, tipo_iva, base, albaran_id';
 
 const fila = (db, id) => db.prepare('SELECT * FROM documentos WHERE id = ?').get(id);
 const serieDeTipo = (db, tipo) => db.prepare('SELECT id FROM series WHERE tipo = ? ORDER BY id LIMIT 1').get(tipo)?.id;
@@ -87,11 +87,12 @@ function guardar(db, d) {
     } else {
       id = Number(db.prepare(`INSERT INTO documentos (${columnas.join(', ')}) VALUES (${columnas.map((k) => `@${k}`).join(', ')})`).run(valores).lastInsertRowid);
     }
-    const insertar = db.prepare(`INSERT INTO lineas (documento_id, orden, producto_id, descripcion, cantidad, precio_unitario, descuento_pct, tipo_iva, base)
-      VALUES (@documento_id, @orden, @producto_id, @descripcion, @cantidad, @precio_unitario, @descuento_pct, @tipo_iva, @base)`);
+    const insertar = db.prepare(`INSERT INTO lineas (documento_id, orden, producto_id, descripcion, cantidad, precio_unitario, descuento_pct, tipo_iva, base, albaran_id)
+      VALUES (@documento_id, @orden, @producto_id, @descripcion, @cantidad, @precio_unitario, @descuento_pct, @tipo_iva, @base, @albaran_id)`);
     r.lineas.forEach((l, i) => insertar.run({
       documento_id: id, orden: i, producto_id: l.producto_id ?? null, descripcion: String(l.descripcion).trim(),
       cantidad: Number(l.cantidad), precio_unitario: l.precio_unitario, descuento_pct: Number(l.descuento_pct ?? 0), tipo_iva: l.tipo_iva, base: l.base,
+      albaran_id: l.albaran_id ?? null,
     }));
     return obtener(db, id);
   })();
@@ -194,6 +195,7 @@ function crearBorradorDesde(db, origenId, cambios = {}, { hoy = fechas.hoy() } =
   });
 }
 
+// Sin albaran_id: un duplicado, una rectificativa o una conversión no tiene albaranes enlazados.
 const copiarLineas = (lineas, factor = 1) => lineas.map(({ producto_id, descripcion, cantidad, precio_unitario, descuento_pct, tipo_iva }) =>
   ({ producto_id, descripcion, cantidad: cantidad * factor, precio_unitario, descuento_pct, tipo_iva }));
 
@@ -255,7 +257,7 @@ function facturarAlbaranes(db, ids, opciones) {
     }
     const lista = `Albaranes: ${albaranes.map((a) => a.numero).join(', ')}`;
     const factura = crearBorradorDesde(db, primero.id, {
-      tipo: 'factura', origen_id: null, lineas: albaranes.flatMap((a) => copiarLineas(a.lineas)),
+      tipo: 'factura', origen_id: null, lineas: albaranes.flatMap((a) => copiarLineas(a.lineas).map((l) => ({ ...l, albaran_id: a.id }))),
       notas: primero.notas ? `${lista}
 ${primero.notas}` : lista,
     }, opciones);

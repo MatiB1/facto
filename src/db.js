@@ -253,6 +253,20 @@ const MIGRACIONES = [
   ALTER TABLE productos ADD COLUMN familia TEXT NOT NULL DEFAULT '';
   ALTER TABLE productos ADD COLUMN coste INTEGER;
   ALTER TABLE productos ADD COLUMN margen_pct REAL;`,
+  // 13: locales de un cliente (comodidad: rellenan la dirección de entrega; la factura sigue con los datos fiscales del cliente).
+  `CREATE TABLE locales (
+    id INTEGER PRIMARY KEY,
+    cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+    nombre TEXT NOT NULL,
+    direccion TEXT NOT NULL DEFAULT '',
+    cp TEXT NOT NULL DEFAULT '',
+    poblacion TEXT NOT NULL DEFAULT '',
+    provincia TEXT NOT NULL DEFAULT '',
+    telefono TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX locales_cliente ON locales (cliente_id);`,
+  // 14: albarán del que viene cada línea de una factura, para agruparlas en el PDF con su número y fecha.
+  `ALTER TABLE lineas ADD COLUMN albaran_id INTEGER REFERENCES documentos(id) ON DELETE SET NULL;`,
 ];
 
 function abrir(ruta = ':memory:') {

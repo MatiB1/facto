@@ -174,7 +174,7 @@ test('talonario factura: caja del cliente con entrega, fila de albaranes y descu
   documentos.guardar(db, { ...f, direccion_entrega: 'Calle Almacén 3\n28002 Madrid', descuento_pp_pct: 10 });
   const e = documentos.emitir(db, f.id, HOY);
   const t = sinEtiquetas(await pdf.construirHtml(db, e.id));
-  for (const x of ['ATENCIÓN', 'CLIENTE: Empresa SL', 'LOCALIDAD: Sevilla', 'ENTREGA EN: Calle Almacén 3 28002 Madrid', 'ALBARÁN Nº A2026-0001',
+  for (const x of ['ATENCIÓN', 'CLIENTE: Empresa SL', 'LOCALIDAD: Sevilla', 'ENTREGA EN: Calle Almacén 3 28002 Madrid', 'Nº albarán: A2026-0001 — Fecha albarán: 01/11/2026',
     'Cantidad', 'Producto', 'PVP', 'Importe', 'Sumas 100,00 €', 'Dto. pronto pago (10 %) -10,00 €', 'Base imponible 90,00 €', 'IVA 21 % 18,90 €', 'TOTAL A PAGAR']) {
     assert.ok(t.includes(x), `falta "${x}" en: ${t}`);
   }
@@ -185,6 +185,24 @@ test('talonario factura: caja del cliente con entrega, fila de albaranes y descu
   assert.ok(m.includes('Entrega en Calle Almacén 3 28002 Madrid') && m.includes('Sumas 100,00 €') && m.includes('Dto. pronto pago (10 %)'));
   const sin = sinEtiquetas(await pdf.construirHtml(db, emitir('2026-11-03').id));
   assert.ok(!sin.includes('Dto. pronto pago') && !sin.includes('Sumas') && !sin.includes('ALBARÁN Nº'));
+});
+
+test('factura de 2 albaranes: líneas agrupadas bajo la cabecera de cada albarán, en orden, en todas las plantillas', async () => {
+  const { db, emitir } = entorno();
+  const a2 = emitir('2026-07-29', { lineas: [{ descripcion: 'Producto B', cantidad: 1, precio_unitario: 100, tipo_iva: 21 }] }, 'albaran');
+  const a1 = emitir('2026-07-09', { lineas: [{ descripcion: 'Producto A', cantidad: 1, precio_unitario: 100, tipo_iva: 21 }] }, 'albaran');
+  const f = documentos.facturarAlbaranes(db, [a2.id, a1.id]);
+  const orden = ['Nº albarán: A2026-0002 — Fecha albarán: 09/07/2026', 'Producto A', 'Nº albarán: A2026-0001 — Fecha albarán: 29/07/2026', 'Producto B'];
+  for (const plantilla of ['talonario', 'clasica', 'moderna']) {
+    const t = sinEtiquetas(await pdf.construirHtml(db, f.id, { ...DISENO_DEFECTO, plantilla }));
+    const pos = orden.map((x) => t.indexOf(x));
+    assert.ok(pos.every((p, i) => p > (pos[i - 1] ?? -1)), `${plantilla}: ${pos} en: ${t}`);
+    assert.ok(!t.includes('ALBARÁN Nº'));
+  }
+  // factura antigua (líneas sin albaran_id): una sola fila con todos los albaranes
+  documentos.guardar(db, { ...f, lineas: f.lineas.map((l) => ({ ...l, albaran_id: null })) });
+  const t = sinEtiquetas(await pdf.construirHtml(db, f.id, ALBARAN_DISENO));
+  assert.ok(t.includes('ALBARÁN Nº A2026-0002, A2026-0001') && !t.includes('Nº albarán:'), t);
 });
 
 test('talonario albarán: la línea rellena su fila (sin tildes ni mayúsculas); el resto va a Otros productos', async () => {

@@ -24,6 +24,11 @@ test('facturar 2 albaranes del mismo cliente: un borrador con ambas líneas y en
   assert.equal(f.tipo, 'factura');
   assert.equal(f.estado, 'borrador');
   assert.equal(f.lineas.length, 2);
+  assert.deepEqual(f.lineas.map((l) => l.albaran_id), [a1.id, a2.id]);
+  // se conserva al re-guardar el borrador; una línea añadida a mano va sin albarán
+  const g = documentos.guardar(db, { ...f, lineas: [...f.lineas, { descripcion: 'Extra', cantidad: 1, precio_unitario: 100, tipo_iva: 21 }] });
+  assert.deepEqual(g.lineas.map((l) => l.albaran_id), [a1.id, a2.id, null]);
+  assert.deepEqual(documentos.crearBorradorDesde(db, g.id).lineas.map((l) => l.albaran_id), [null, null, null]); // duplicar no arrastra albaranes
   assert.equal(f.base, 20000);
   assert.equal(f.total, 20000 + 4200 - 3000);
   assert.equal(f.notas, 'Albaranes: A2026-0001, A2026-0002\nEntrega en almacén');

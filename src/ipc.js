@@ -5,6 +5,7 @@ const { dialog, BrowserWindow, shell } = require('electron');
 const config = require('./config');
 const series = require('./series');
 const clientes = require('./clientes');
+const locales = require('./locales');
 const productos = require('./productos');
 const excel = require('./excel');
 const listaPrecios = require('./lista-precios');
@@ -98,6 +99,9 @@ function registrar(ipcMain, db, deps) {
     'clientes:obtener': (id) => clientes.obtener(db, id),
     'clientes:guardar': (datos) => clientes.guardar(db, datos),
     'clientes:borrar': (id) => clientes.borrar(db, id),
+    'locales:listar': (clienteId) => locales.listar(db, clienteId),
+    'locales:guardar': (datos) => locales.guardar(db, datos),
+    'locales:borrar': (id) => locales.borrar(db, id),
     'clientes:importar': async () => {
       const r = await dialog.showOpenDialog(ventana(), { properties: ['openFile'], filters: [{ name: 'Excel o CSV', extensions: ['xlsx', 'csv'] }] });
       return r.canceled ? null : excel.importarClientes(db, r.filePaths[0]);
