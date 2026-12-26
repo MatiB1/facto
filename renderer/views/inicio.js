@@ -1,5 +1,6 @@
-import { el, intentar, notificar, boton, tabla, num } from '../ui.js';
+import { el, intentar, notificar, boton, tabla, celdaLarga, num, icono, accionesCabecera } from '../ui.js';
 import { aEuros, aFecha } from '../format.js';
+import { trimestrePorPresentar } from './informes.js';
 
 const FECHA = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -8,39 +9,50 @@ export default {
     const mensajes = el('div');
     const r = await window.api.inicio.resumen();
     const fecha = FECHA.format(new Date());
-    contenedor.querySelector('.cabecera-pagina > div').prepend(el('p', {}, fecha.charAt(0).toUpperCase() + fecha.slice(1)));
-    contenedor.querySelector('h1').textContent = '¿Qué quieres hacer?';
+    contenedor.querySelector('.cabecera-pagina > div').append(el('p', {}, fecha.charAt(0).toUpperCase() + fecha.slice(1)));
+    accionesCabecera(contenedor).append(
+      boton('Nuevo cliente', { href: '#/clientes/nuevo' }), boton('Nuevo presupuesto', { href: '#/presupuestos/nuevo' }),
+      boton('Nueva factura', { href: '#/facturas/nuevo', 'data-variante': 'principal' }, 'mas'));
     const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+    // Primer mes de trimestre: recuerda preparar el anterior, si se facturó algo.
+    const t = trimestrePorPresentar();
+    const mesesDeT = t && [1, 2, 3].map((n) => `${t.anio}-${String((t.trimestre - 1) * 3 + n).padStart(2, '0')}`);
     const avisos = [
-      r.vencidas.cantidad > 0 && el('li', { className: 'aviso', 'data-tipo': 'error' }, el('span', { className: 'etiqueta' }, 'Vencidas'),
+      r.vencidas.cantidad > 0 && el('li', { className: 'aviso', 'data-tipo': 'error' }, icono('alerta'),
         el('p', {}, `${plural(r.vencidas.cantidad, 'factura sin cobrar ya ha vencido', 'facturas sin cobrar ya han vencido')}: `, el('strong', {}, `${aEuros(r.vencidas.importe)} €`)),
-        boton('Ver cobros', { href: '#/cobros', 'data-variante': 'peligro-principal' })),
-      r.envios_fallidos.map((e) => el('li', { className: 'aviso', 'data-tipo': 'atencion' }, el('span', { className: 'etiqueta' }, 'Email'),
-        el('p', {}, 'No se pudo enviar la factura ', el('strong', {}, e.numero), ` a ${e.destinatario} (${aFecha(e.fecha.slice(0, 10))}): ${e.error}`),
-        boton('Volver a enviar', { onclick: async () => {
-          if (await intentar(mensajes, () => window.api.mail.reintentar(e.id))) { notificar(`Factura ${e.numero} enviada.`); window.dispatchEvent(new HashChangeEvent('hashchange')); } // vuelve a pintar la sección
+        boton('Ver cobros', { href: '#/cobros' })),
+      r.envios_fallidos.map((e) => el('li', { className: 'aviso', 'data-tipo': 'atencion' }, icono('email'),
+        el('p', {}, 'No se pudo enviar ', el('strong', {}, e.numero), ` a ${e.destinatario} (${aFecha(e.fecha.slice(0, 10))}): ${e.error}`),
+        boton('Volver a enviar', { onclick: async ({ currentTarget: b }) => {
+          b.disabled = true;
+          b.setAttribute('aria-busy', 'true');
+          if (await intentar(mensajes, () => window.api.mail.reintentar(e.id))) {
+            notificar(`${e.numero} enviado a ${e.destinatario}.`);
+            if (b.isConnected) window.dispatchEvent(new HashChangeEvent('hashchange')); // vuelve a pintar la sección
+          }
+          b.disabled = false;
+          b.removeAttribute('aria-busy');
         } }))),
-      r.borradores_recurrentes.length > 0 && el('li', { className: 'aviso', 'data-tipo': 'info' }, el('span', { className: 'etiqueta' }, 'Revisar'),
+      t && r.meses.some((m) => mesesDeT.includes(m.mes) && m.total !== 0) && el('li', { className: 'aviso', 'data-tipo': 'info' }, icono('informes'),
+        el('p', {}, `Ya puedes preparar los papeles del ${t.trimestre}.º trimestre de ${t.anio} para tu gestoría`.replace(/([13])\.º/, '$1.er')),
+        boton('Ver trimestre', { href: '#/informes/trimestral' })),
+      r.borradores_recurrentes.length > 0 && el('li', { className: 'aviso', 'data-tipo': 'info' }, icono('recurrente'),
         el('p', {}, `${plural(r.borradores_recurrentes.length, 'factura automática espera', 'facturas automáticas esperan')} que las revises`),
         boton('Ver abajo', { href: '#t-borradores', onclick: (ev) => { ev.preventDefault(); document.getElementById('t-borradores').scrollIntoView(); } })),
     ].flat();
     contenedor.append(...[
-      el('div', { className: 'acciones-rapidas' },
-        boton('Hacer una factura', { href: '#/facturas/nuevo', 'data-variante': 'principal', 'data-tamano': 'grande' }, 'mas'),
-        boton('Hacer un presupuesto', { href: '#/presupuestos/nuevo', 'data-tamano': 'grande' }),
-        boton('Añadir un cliente', { href: '#/clientes/nuevo', 'data-tamano': 'grande' })),
       mensajes,
-      avisos.some(Boolean) && el('section', { 'aria-labelledby': 't-avisos' }, el('h2', { id: 't-avisos' }, 'Avisos'), el('ul', { className: 'avisos' }, avisos)),
-      el('section', { 'aria-labelledby': 't-cuentas' }, el('h2', { id: 't-cuentas' }, 'Tus cuentas'),
-        el('div', { className: 'resumen', 'data-columnas': '3' },
+      avisos.some(Boolean) && el('section', { 'aria-label': 'Avisos' }, el('ul', { className: 'avisos' }, avisos)),
+      el('section', { className: 'cuentas', 'aria-label': 'Tus cuentas' },
+        el('div', { className: 'resumen' },
           tarjeta('Facturado este mes', r.facturado_mes), tarjeta('Facturado este trimestre', r.facturado_trimestre),
           tarjeta('Facturado este año', r.facturado_anio, comparar(r.facturado_anio, r.facturado_anio_anterior)),
           tarjeta('Cobrado este mes', r.cobrado_mes), tarjeta('Te deben', r.pendiente_cobro),
-          tarjeta('IVA de este trimestre', r.iva_trimestre, 'Lo que irá al modelo 303')),
-        el('p', {}, boton('Ir a cobros', { href: '#/cobros', 'data-variante': 'sutil' }))),
+          tarjeta('IVA de este trimestre', r.iva_trimestre)),
+        el('p', { className: 'ayuda' }, 'Lo facturado va sin IVA. Lo cobrado y lo que te deben, con IVA.')),
       r.borradores_recurrentes.length > 0 && el('section', { 'aria-labelledby': 't-borradores' }, el('h2', { id: 't-borradores' }, 'Borradores por revisar'),
         tabla(['Plantilla', 'Cliente', ['Total', num], null], r.borradores_recurrentes.map((b) => el('tr', {},
-          el('td', {}, b.recurrente_nombre), el('td', {}, b.cliente_nombre), el('td', num, `${aEuros(b.total)} €`),
+          el('td', {}, b.recurrente_nombre), celdaLarga(b.cliente_nombre), el('td', num, `${aEuros(b.total)} €`),
           el('td', {}, boton('Abrir y revisar', { href: `#/facturas/${b.id}`, 'data-tamano': 'pequeno' })))), { libre: true })),
       el('section', { 'aria-labelledby': 't-meses' }, el('h2', { id: 't-meses' }, 'Facturación de los últimos 12 meses'), graficoMeses(r.meses)),
       el('div', { className: 'graficos' },
@@ -57,9 +69,9 @@ export default {
 const tarjeta = (titulo, valor, nota) => el('div', { className: 'tarjeta-resumen' }, el('p', {}, titulo), el('p', { className: 'cifra' }, `${aEuros(valor)} €`), nota && el('p', {}, nota));
 
 const comparar = (actual, anterior) => {
-  if (anterior <= 0) return 'Sin datos del año pasado';
+  if (anterior <= 0) return null;
   const pct = Math.round(((actual - anterior) / anterior) * 100);
-  return `${pct > 0 ? '+' : ''}${pct.toLocaleString('es-ES')} % que a estas alturas del año pasado`;
+  return `${pct > 0 ? '+' : ''}${pct.toLocaleString('es-ES')} % sobre el año pasado`;
 };
 
 const MES = new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 'UTC' });

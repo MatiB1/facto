@@ -93,7 +93,12 @@ test('copia automática: una al día y se conservan las 10 últimas', async () =
   const backups = path.join(dir, 'backups');
   const e = entorno(path.join(dir, 'facto.db'));
   assert.ok(await backup.copiaAutomatica(e.db, backups, { hoy: '2026-11-01' }));
-  assert.equal(await backup.copiaAutomatica(e.db, backups, { hoy: '2026-11-01' }), null); // ya hay una de hoy
+  e.borrador('2026-11-01');
+  const hoy = await backup.copiaAutomatica(e.db, backups, { hoy: '2026-11-01' }); // la del día se sustituye por la más reciente
+  fs.copyFileSync(hoy, path.join(dir, 'mirar.db')); // abrirla en su carpeta dejaría allí archivos -wal y -shm
+  const copia = new Database(path.join(dir, 'mirar.db'));
+  assert.equal(copia.prepare('SELECT COUNT(*) AS n FROM documentos').get().n, 1);
+  copia.close();
   for (let d = 2; d <= 12; d++) await backup.copiaAutomatica(e.db, backups, { hoy: `2026-11-${String(d).padStart(2, '0')}` });
   const archivos = fs.readdirSync(backups).sort();
   assert.equal(archivos.length, backup.CONSERVAR);

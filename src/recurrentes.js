@@ -69,8 +69,8 @@ function validar(db, d) {
   if (serie?.tipo !== 'factura') throw new Error('Elige una serie de facturas.');
   const cliente = clientes.obtener(db, r.cliente_id);
   if (!cliente) throw new Error('Elige un cliente.');
-  if (!r.plantilla.lineas.length) throw new Error('Añade al menos una línea.');
-  r.plantilla.lineas.forEach((l, i) => { if (!String(l.descripcion ?? '').trim()) throw new Error(`Línea ${i + 1}: la descripción es obligatoria.`); });
+  if (!r.plantilla.lineas.length) throw new Error('Añade al menos un concepto.');
+  r.plantilla.lineas.forEach((l, i) => { if (!String(l.descripcion ?? '').trim()) throw new Error(`Concepto ${i + 1}: la descripción es obligatoria.`); });
   documentos.calcularDocumento(r.plantilla, cliente); // lanza si hay importes o IVA no válidos
   return r;
 }
@@ -80,15 +80,26 @@ const fila = (r) => r && { ...r, plantilla: JSON.parse(r.plantilla), enviar_emai
 const listar = (db) => db.prepare(`SELECT r.*, c.nombre AS cliente_nombre FROM recurrentes r JOIN clientes c ON c.id = r.cliente_id ORDER BY r.nombre`).all().map(fila);
 const obtener = (db, id) => fila(db.prepare('SELECT * FROM recurrentes WHERE id = ?').get(id)) ?? null;
 
-function guardar(db, datos) {
+// Al reactivar no se factura lo que duró la pausa: se salta a la primera fecha que no haya pasado.
+function sinPausa(r, fecha, hoy) {
+  while (fecha < hoy) fecha = siguienteFecha(fecha, r.periodicidad, r.dia_del_mes);
+  if (r.fecha_fin && fecha > r.fecha_fin) throw new Error(`Terminó el ${r.fecha_fin.split('-').reverse().join('/')}. Cambia la fecha de fin para activarla.`);
+  return fecha;
+}
+
+function guardar(db, datos, { hoy = fechas.hoy() } = {}) {
   const r = validar(db, datos);
   const valores = { ...r, plantilla: JSON.stringify(r.plantilla) };
   if (datos.id) {
     const previa = obtener(db, datos.id);
     if (!previa) throw new Error('La factura recurrente no existe.');
-    // Si no cambia la periodicidad de la serie (inicio/día), se respeta la próxima fecha ya calculada.
-    const cambiaCalendario = previa.fecha_inicio !== r.fecha_inicio || previa.dia_del_mes !== r.dia_del_mes;
-    valores.proxima_fecha = cambiaCalendario ? primeraFecha(r.fecha_inicio, r.dia_del_mes) : previa.proxima_fecha;
+    // Si ya ha generado algo, nunca se vuelve atrás: se conserva el mes de la próxima fecha y solo cambia el día.
+    const primera = primeraFecha(r.fecha_inicio, r.dia_del_mes);
+    const sinEstrenar = previa.proxima_fecha === primeraFecha(previa.fecha_inicio, previa.dia_del_mes);
+    const [a, m] = previa.proxima_fecha.split('-').map(Number);
+    const mismoMes = enMes(a, m - 1, r.dia_del_mes);
+    valores.proxima_fecha = sinEstrenar || mismoMes < primera ? primera : mismoMes;
+    if (r.activa && !previa.activa) valores.proxima_fecha = sinPausa(r, valores.proxima_fecha, hoy);
     db.prepare(`UPDATE recurrentes SET nombre=@nombre, cliente_id=@cliente_id, serie_id=@serie_id, plantilla=@plantilla, periodicidad=@periodicidad,
       dia_del_mes=@dia_del_mes, fecha_inicio=@fecha_inicio, fecha_fin=@fecha_fin, proxima_fecha=@proxima_fecha, modo=@modo, enviar_email=@enviar_email,
       activa=@activa, ultimo_error=NULL WHERE id=@id`).run({ ...valores, id: datos.id });
@@ -104,8 +115,11 @@ function guardar(db, datos) {
 // Los documentos ya generados conservan su recurrente_id (sin FK, igual que productos en líneas).
 const borrar = (db, id) => { db.prepare('DELETE FROM recurrentes WHERE id = ?').run(id); };
 
-function activar(db, id, activa) {
-  db.prepare('UPDATE recurrentes SET activa = ? WHERE id = ?').run(activa ? 1 : 0, id);
+function activar(db, id, activa, { hoy = fechas.hoy() } = {}) {
+  const r = obtener(db, id);
+  if (!r) throw new Error('La factura recurrente no existe.');
+  const proxima = activa && !r.activa ? sinPausa(r, r.proxima_fecha, hoy) : r.proxima_fecha;
+  db.prepare('UPDATE recurrentes SET activa = ?, proxima_fecha = ? WHERE id = ?').run(activa ? 1 : 0, proxima, id);
   return obtener(db, id);
 }
 
@@ -126,7 +140,7 @@ function generarUna(db, r, hoy) {
     const doc = r.modo === 'emitir' ? documentos.emitir(db, borrador.id, { hoy }) : borrador;
     const siguiente = siguienteFecha(r.proxima_fecha, r.periodicidad, r.dia_del_mes);
     const terminada = r.fecha_fin && siguiente > r.fecha_fin;
-    db.prepare('UPDATE recurrentes SET proxima_fecha = ?, activa = ?, ultimo_error = NULL WHERE id = ?').run(siguiente, terminada ? 0 : 1, r.id);
+    db.prepare('UPDATE recurrentes SET proxima_fecha = ?, activa = ?, ultimo_error = NULL WHERE id = ?').run(siguiente, terminada || !r.activa ? 0 : 1, r.id); // «Generar ahora» no reactiva una pausada
     return doc;
   })();
 }
@@ -136,6 +150,8 @@ function generarUna(db, r, hoy) {
 async function ejecutar(db, deps, { hoy = fechas.hoy() } = {}) {
   const generadas = [];
   const errores = [];
+  // Las que ya pasaron su fecha de fin se desactivan sin generar nada más.
+  db.prepare('UPDATE recurrentes SET activa = 0 WHERE activa = 1 AND fecha_fin IS NOT NULL AND proxima_fecha > fecha_fin').run();
   for (const id of db.prepare('SELECT id FROM recurrentes WHERE activa = 1 ORDER BY id').all().map((x) => x.id)) {
     let r = obtener(db, id);
     const pendientes = (() => { let n = 0; let f = r.proxima_fecha; while (f <= hoy && (!r.fecha_fin || f <= r.fecha_fin) && n <= MAX_PENDIENTES) { n++; f = siguienteFecha(f, r.periodicidad, r.dia_del_mes); } return n; })();
@@ -165,6 +181,7 @@ async function ejecutar(db, deps, { hoy = fechas.hoy() } = {}) {
 async function generarAhora(db, id, deps, { hoy = fechas.hoy() } = {}) {
   const r = obtener(db, id);
   if (!r) throw new Error('La factura recurrente no existe.');
+  if (r.fecha_fin && r.proxima_fecha > r.fecha_fin) throw new Error(`Terminó el ${r.fecha_fin.split('-').reverse().join('/')}. Cambia la fecha de fin para generar más.`);
   const doc = generarUna(db, r, hoy);
   if (doc.estado === 'emitida' && r.enviar_email) await mail.enviarAutomatico(db, doc.id, deps);
   return doc;

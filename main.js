@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, safeStorage, nativeTheme, dialog, Menu } = require('electron');
 const path = require('node:path');
 const { abrir } = require('./src/db');
 const config = require('./src/config');
@@ -6,7 +6,6 @@ const { registrar } = require('./src/ipc');
 const pdf = require('./src/pdf');
 const recurrentes = require('./src/recurrentes');
 const backup = require('./src/backup');
-const productos = require('./src/productos');
 
 let db;
 let ventana;
@@ -24,8 +23,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    Menu.setApplicationMenu(null); // el de Electron trae Ctrl+R y Ctrl+W, que descartan lo que se esté escribiendo
     db = abrir(path.join(app.getPath('userData'), 'facto.db'));
-    productos.sembrar(db);
     // La contraseña SMTP solo se guarda cifrada con el almacén del sistema; si no está disponible, no se guarda.
     const cifrado = {
       cifrar: (texto) => {
@@ -55,6 +54,10 @@ if (!app.requestSingleInstanceLock()) {
     const generarRecurrentes = () => recurrentes.ejecutar(db, deps).catch((e) => console.error('Recurrentes:', e));
     generarRecurrentes();
     setInterval(generarRecurrentes, 60 * 60 * 1000);
+    // Al apagar Windows no hay 'before-quit': sin estas copias, quien nunca cierra Facto se quedaría sin ninguna.
+    const copiar = () => backup.copiaAutomatica(db, dirBackups).catch((e) => console.error('Copia automática:', e));
+    copiar();
+    setInterval(copiar, 60 * 60 * 1000);
     buscarActualizacion();
   }).catch((e) => {
     // Sin esto, un fallo al arrancar (p. ej. una BD más nueva que la app) deja el proceso vivo, sin ventana y con la instancia única bloqueada.
@@ -65,7 +68,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', pdf.cerrarVista); // ventana oculta de las vistas previas del diseño
 
-  // Copia automática al cerrar (como mucho una al día). Se espera a que termine y se vuelve a pedir el cierre.
+  // Copia automática al cerrar. Se espera a que termine y se vuelve a pedir el cierre.
   app.on('before-quit', (e) => {
     if (copiaHecha || !db?.open) return;
     e.preventDefault();
@@ -135,7 +138,11 @@ function crearVentana() {
       sandbox: true,
     },
   });
-  ventana.setMenuBarVisibility(false);
+  // El renderer cancela 'beforeunload' si hay cambios sin guardar.
+  ventana.webContents.on('will-prevent-unload', (e) => {
+    const salir = dialog.showMessageBoxSync(ventana, { type: 'warning', title: 'Facto', message: '¿Salir sin guardar?', detail: 'Los cambios que no has guardado se perderán.', buttons: ['Seguir editando', 'Salir sin guardar'], defaultId: 0, cancelId: 0, noLink: true });
+    if (salir === 1) e.preventDefault(); // aquí preventDefault significa «cierra igualmente»
+  });
   // Cerrar la ventana principal cierra Facto: las ventanas ocultas (vista previa del diseño) impedirían 'window-all-closed'
   // y dejarían el proceso vivo, sin ventana y con la instancia única bloqueada.
   ventana.on('closed', () => { ventana = null; app.quit(); });
@@ -143,7 +150,7 @@ function crearVentana() {
   // FACTO_OCULTA=1: pruebas automáticas sin abrir ventana. --minimizada: arranque con Windows.
   ventana.once('ready-to-show', () => {
     if (process.env.FACTO_OCULTA === '1') return;
-    if (process.argv.includes('--minimizada')) ventana.minimize();
-    ventana.show();
+    if (process.argv.includes('--minimizada')) ventana.minimize(); // show() la restauraría
+    else ventana.show();
   });
 }

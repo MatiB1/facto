@@ -1,23 +1,16 @@
 import { el, campoArea, campoSegmentos, campoOpciones, aviso, boton, intentar, notificar, rellenar } from '../ui.js';
 
 // Igual que DISENO_DEFECTO de src/config.js (el renderer no puede importarlo).
-const ORIGINAL = {
-  plantilla: 'talonario', color: '#0b4fd6', fuente: 'sans', logo: 'mediano', pie: '',
-  aviso: 'Es obligación del cliente revisar la mercancía antes de firmar el conforme. Si faltase algún artículo, hágalo reflejar en la parte de atrás del documento. De no ser así, lamentablemente no se podrá atender ninguna reclamación.',
-};
+const ORIGINAL = { plantilla: 'moderna', color: '#0b4fd6', fuente: 'sans', logo: 'mediano', pie: '', aviso: '' };
 const PLANTILLAS = [
-  ['talonario', 'Talonario', 'Como el talonario en papel: emisor, logo y aviso arriba'],
-  ['clasica', 'Clásica', 'Filetes finos y total en caja'],
-  ['moderna', 'Moderna', 'Banda de color y tabla rellena'],
-  ['minimalista', 'Minimalista', 'Mucho aire, sin bordes'],
-  ['elegante', 'Elegante', 'Cabecera centrada y letra con serifa'],
+  ['moderna', 'Moderna'], ['clasica', 'Clásica'], ['minimalista', 'Minimalista'], ['elegante', 'Elegante'], ['talonario', 'Talonario'],
 ];
 const COLORES = [['#0b4fd6', 'Azul'], ['#1b7f4b', 'Verde'], ['#9b1c3a', 'Granate'], ['#d9580d', 'Naranja'], ['#6d3fc0', 'Morado'], ['#0e8a8a', 'Turquesa'], ['#475569', 'Gris pizarra'], ['#111111', 'Negro']];
 const FUENTES = [['sans', 'Sans'], ['serif', 'Serif'], ['redondeada', 'Redondeada']];
 const LOGOS = [['pequeno', 'Pequeño'], ['mediano', 'Mediano'], ['grande', 'Grande']];
 const UNIDADES = ['Litros', 'Cantidad'];
 
-// Plantilla de albarán como texto: «# Título | Litros» abre una familia y cada línea siguiente es un producto.
+// Rejilla del albarán como texto: «# Título | Litros» abre una familia y cada línea siguiente es un producto.
 const columnaATexto = (familias) => familias.map((f) => [`# ${f.titulo} | ${f.unidad}`, ...f.productos].join('\n')).join('\n');
 function textoAColumna(texto, n) {
   const familias = [];
@@ -42,7 +35,7 @@ function textoAColumna(texto, n) {
 }
 
 // Sección «Diseño de los documentos» de Configuración: controles a la izquierda, vista previa en vivo a la derecha.
-export function seccionDiseno({ emisor, ajustes, plantilla_albaran_defecto: albaranDefecto }) {
+export function seccionDiseno({ emisor, ajustes }) {
   let estado = { ...ORIGINAL, ...ajustes.diseno_pdf };
   let tieneLogo = !!emisor?.logo;
   let pedida = 0; // las respuestas de peticiones anteriores se descartan
@@ -56,10 +49,10 @@ export function seccionDiseno({ emisor, ajustes, plantilla_albaran_defecto: alba
   const fuente = campoSegmentos('Tipografía', 'fuente', FUENTES, estado.fuente);
   const logo = campoSegmentos('Tamaño del logo', 'logo', LOGOS, estado.logo);
   const notaLogo = el('p', { className: 'ayuda' }, 'Añade tu logo en Emisor para poder cambiar su tamaño.');
-  const pie = campoArea('Texto del pie (opcional)', 'pie', { rows: 3, maxLength: 300, value: estado.pie },
-    'Por ejemplo «Gracias por su confianza» o los datos del Registro Mercantil. Máximo 300 caracteres y 4 líneas.');
-  const campoAviso = campoArea('Aviso (ATENCIÓN)', 'aviso', { rows: 4, maxLength: 500, value: estado.aviso },
-    'Sale en el recuadro «ATENCIÓN» de la cabecera del talonario. Máximo 500 caracteres y 9 líneas.');
+  const pie = campoArea('Texto del pie', 'pie', { rows: 2, maxLength: 300, value: estado.pie },
+    'Por ejemplo, los datos del Registro Mercantil. Hasta 4 líneas.');
+  const campoAviso = campoArea('Recuadro «ATENCIÓN»', 'aviso', { rows: 3, maxLength: 500, value: estado.aviso },
+    'Sale en la cabecera. Vacío, no aparece. Hasta 9 líneas.');
 
   const colores = el('div', { className: 'colores', role: 'radiogroup', 'aria-labelledby': 'diseno-colores' },
     COLORES.map(([hex, nombre]) => {
@@ -83,7 +76,7 @@ export function seccionDiseno({ emisor, ajustes, plantilla_albaran_defecto: alba
     libre.value = estado.color.toLowerCase();
     pie.querySelector('textarea').value = estado.pie;
     campoAviso.querySelector('textarea').value = estado.aviso;
-    campoAviso.hidden = estado.plantilla !== 'talonario';
+    campoAviso.hidden = !['talonario', 'clasica'].includes(estado.plantilla);
     logo.querySelectorAll('input').forEach((i) => { i.disabled = !tieneLogo; });
     notaLogo.hidden = tieneLogo;
     seccionDiseno.style.setProperty('--acento-mini', estado.color);
@@ -91,8 +84,9 @@ export function seccionDiseno({ emisor, ajustes, plantilla_albaran_defecto: alba
 
   // Sin name: no forma parte del diseño, solo elige qué ejemplo se pinta.
   const verComo = el('select', { id: 'diseno-ver-como' }, el('option', { value: 'factura' }, 'Factura'), el('option', { value: 'albaran' }, 'Albarán'));
+  verComo.addEventListener('change', () => programar());
   const campoVerComo = el('div', { className: 'campo' }, el('label', { htmlFor: 'diseno-ver-como' }, 'Vista previa como'), verComo);
-  const formulario = el('form', { 'aria-label': 'Diseño de los documentos', className: 'diseno-controles' }, plantilla, campoColor, fuente, logo, notaLogo, pie, campoAviso, campoVerComo);
+  const formulario = el('form', { 'aria-label': 'Diseño de los documentos', className: 'diseno-controles' }, plantilla, campoColor, fuente, logo, notaLogo, pie, campoAviso);
   formulario.addEventListener('submit', (ev) => ev.preventDefault());
   formulario.addEventListener('input', (ev) => {
     const c = ev.target;
@@ -142,47 +136,40 @@ export function seccionDiseno({ emisor, ajustes, plantilla_albaran_defecto: alba
   };
   const acciones = el('div', { className: 'barra-acciones' },
     el('button', { type: 'button', 'data-variante': 'principal', onclick: () => guardar({ ...estado }, 'Diseño guardado.') }, 'Guardar diseño'),
-    boton('Restaurar el diseño original', { onclick: async () => {
-      estado = { ...ORIGINAL };
-      pintarControles();
-      await guardar({ ...ORIGINAL }, 'Diseño original restaurado.');
-      programar();
-    } }));
-
-  // Plantilla de albarán: dos columnas de texto. Se valida en el backend; aquí solo se traduce el texto a la estructura.
-  const mensajesAlbaran = el('div');
-  const columnas = [1, 2].map((n) => campoArea(`Columna ${n}`, `columna${n}`, { rows: 14, spellcheck: false }));
-  const pintarAlbaran = (plantilla) => columnas.forEach((c, i) => { c.querySelector('textarea').value = columnaATexto(plantilla.columnas[i]); });
-  const guardarAlbaran = async () => {
-    let guardada;
-    if (await intentar(mensajesAlbaran, async () => {
-      const nueva = { columnas: columnas.map((c, i) => textoAColumna(c.querySelector('textarea').value, i + 1)) };
-      guardada = (await window.api.config.guardarAjustes({ plantilla_albaran: nueva })).plantilla_albaran;
-    })) { pintarAlbaran(guardada); notificar('Plantilla de albarán guardada.'); }
-  };
-  const albaran = el('form', { 'aria-label': 'Plantilla de albarán', className: 'diseno-controles' },
-    el('fieldset', {}, el('legend', {}, 'Plantilla de albarán'),
-      el('p', { className: 'ayuda' }, 'Los productos que salen en la rejilla del albarán, en dos columnas. Una línea que empieza por # abre una familia: ',
-        el('code', {}, '# Línea de productos | Litros'), ' (la unidad es Litros o Cantidad). Cada línea de debajo es un producto.'),
-      el('div', { className: 'rejilla-campos' }, columnas)));
-  albaran.addEventListener('submit', (ev) => ev.preventDefault());
-  pintarAlbaran(ajustes.plantilla_albaran);
-  const accionesAlbaran = el('div', { className: 'barra-acciones' },
-    el('button', { type: 'button', 'data-variante': 'principal', onclick: guardarAlbaran }, 'Guardar plantilla de albarán'),
-    boton('Restaurar la plantilla original', { onclick: async () => {
-      pintarAlbaran(albaranDefecto);
-      await guardarAlbaran();
-    } }));
+    // Solo cambia los controles y la vista previa: hasta «Guardar diseño» no se pierde nada.
+    boton('Restaurar el original', { 'data-variante': 'sutil', onclick: () => { estado = { ...ORIGINAL }; pintarControles(); programar(); } }));
 
   const seccionDiseno = el('section', { id: 'diseno', 'aria-labelledby': 't-diseno', className: 'diseno' },
-    el('h2', { id: 't-diseno' }, 'Diseño de los documentos'),
-    el('p', {}, 'Así se verán tus facturas, presupuestos, proformas y albaranes. El cambio vale para todos los PDF, también los ya emitidos.'),
+    el('h2', { id: 't-diseno', className: 'visualmente-oculto' }, 'Diseño'),
+    el('p', {}, 'Vale para todos los PDF, también los ya emitidos.'),
     el('div', { className: 'diseno-rejilla' },
-      el('div', { className: 'diseno-columna' }, formulario, acciones, mensajes, albaran, accionesAlbaran, mensajesAlbaran),
-      el('div', { className: 'diseno-vista' }, papel)));
+      el('div', { className: 'diseno-columna' }, formulario, acciones, mensajes),
+      el('div', { className: 'diseno-vista' }, campoVerComo, papel)));
   pintarControles();
   actualizar();
   // Si el logo cambia en la sección Emisor, se activa o desactiva el tamaño y se repinta.
   seccionDiseno.alCambiarEmisor = (nuevo) => { tieneLogo = !!nuevo?.logo; pintarControles(); actualizar(); };
   return seccionDiseno;
+}
+
+// Rejilla de productos del albarán (opcional): dos columnas de texto. Se valida en el backend; aquí solo se traduce el texto a la estructura.
+export function seccionAlbaran({ ajustes }) {
+  const mensajes = el('div');
+  const columnas = [1, 2].map((n) => campoArea(`Columna ${n}`, `columna${n}`, { rows: 8, spellcheck: false, placeholder: '# Bebidas | Litros\nAgua\nZumo' }));
+  const pintar = (plantilla) => columnas.forEach((c, i) => { c.querySelector('textarea').value = columnaATexto(plantilla.columnas[i]); });
+  const form = el('form', { 'aria-label': 'Rejilla de productos del albarán', className: 'rejilla-albaran' },
+    el('p', {}, 'Opcional. Si siempre sirves los mismos productos, los albaranes con la plantilla Talonario pueden salir con todos impresos en una rejilla, y podrás importar albaranes escaneados. Vacía, el albarán lleva la tabla normal.'),
+    el('p', { className: 'ayuda' }, 'Cada familia empieza con ', el('code', {}, '# Nombre | Litros'), ' o ', el('code', {}, '# Nombre | Cantidad'), ' y debajo va un producto por línea.'),
+    el('div', { className: 'rejilla-campos' }, columnas),
+    el('div', { className: 'barra-acciones' }, el('button', { type: 'submit', 'data-variante': 'principal' }, 'Guardar rejilla')), mensajes);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    let guardada;
+    if (await intentar(mensajes, async () => {
+      const nueva = { columnas: columnas.map((c, i) => textoAColumna(c.querySelector('textarea').value, i + 1)) };
+      guardada = (await window.api.config.guardarAjustes({ plantilla_albaran: nueva })).plantilla_albaran;
+    })) { pintar(guardada); notificar('Rejilla del albarán guardada.'); }
+  });
+  pintar(ajustes.plantilla_albaran);
+  return form;
 }

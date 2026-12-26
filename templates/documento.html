@@ -11,6 +11,7 @@
   @media screen { html { background: #fff; overflow: hidden; } body { margin: 15mm; } } /* vista previa: los mismos márgenes que @page */
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 3px 5px; text-align: left; vertical-align: top; }
+  td:not(.num) { overflow-wrap: anywhere; } /* una palabra larguísima (una URL) no saca los importes de la página */
   .num { text-align: right; white-space: nowrap; }
   h1 { font-size: 16pt; margin: 0 0 2mm; }
   .logo { display: block; height: var(--alto-logo); width: auto; max-width: 80mm; object-fit: contain; object-position: left center; margin-bottom: 2mm; }
@@ -164,7 +165,7 @@
 <header class="t-cab">
   <div class="t-emisor"><strong>{{emisor_nombre}}</strong><br>NIF {{emisor_nif}}<br>{{{emisor_direccion}}}<br>{{{emisor_contacto_tal}}}</div>
   <div class="t-logo">{{{logo}}}</div>
-  <div class="t-atencion"><strong>ATENCIÓN</strong>{{{aviso_texto}}}</div>
+  {{{aviso_caja}}}
 </header>
 <div class="t-fila"><span>FECHA <strong>{{fecha_larga}}</strong></span><span class="t-titulo">{{titulo}} <strong>{{numero}}</strong></span></div>
 {{{aviso}}}

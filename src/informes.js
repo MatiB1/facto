@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const { trimestre } = require('./inicio');
 
 const p2 = (n) => String(n).padStart(2, '0');
@@ -26,7 +28,7 @@ function emitidas(db, desde, hasta) {
   return db.prepare(`SELECT id, tipo, numero, fecha_emision, regimen, base, cuota_iva, cuota_re, retencion, total, desglose,
       json_extract(cliente_snapshot, '$.nombre') AS cliente, json_extract(cliente_snapshot, '$.nif') AS nif
     FROM documentos WHERE tipo IN ('factura', 'rectificativa') AND estado = 'emitida' AND fecha_emision BETWEEN ? AND ?
-    ORDER BY fecha_emision, id`).all(desde, hasta).map((d) => ({ ...d, desglose: JSON.parse(d.desglose) }));
+    ORDER BY fecha_emision, serie_id, LENGTH(numero), numero`).all(desde, hasta).map((d) => ({ ...d, desglose: JSON.parse(d.desglose) }));
 }
 
 function libroEmitidas(db, { desde, hasta }) {
@@ -71,4 +73,19 @@ function resumenTrimestral(db, { anio, trimestre: t }) {
   };
 }
 
-module.exports = { libroEmitidas, resumenTrimestral, rango, COLUMNAS };
+// Para la gestoría: una carpeta con el libro en Excel y el PDF de cada factura emitida en el trimestre.
+async function guardarTrimestre(db, { anio, trimestre: t }, destino, generarPdf) {
+  const { nombreArchivo } = require('./pdf'); // aquí para no cargar el PDF en cada consulta de informes
+  const { exportarLibroXlsx } = require('./excel');
+  if (![1, 2, 3, 4].includes(t)) throw new Error('El trimestre debe ser 1, 2, 3 o 4.');
+  const { desde, hasta } = rango(anio, t);
+  const docs = emitidas(db, desde, hasta);
+  if (!docs.length) throw new Error('No hay facturas emitidas en ese trimestre.');
+  const carpeta = path.join(destino, `Facturas ${t}T ${anio}`);
+  fs.mkdirSync(carpeta, { recursive: true });
+  await exportarLibroXlsx(libroEmitidas(db, { desde, hasta }), path.join(carpeta, `Libro de facturas emitidas ${t}T ${anio}.xlsx`));
+  for (const d of docs) fs.writeFileSync(path.join(carpeta, nombreArchivo(db, d.id)), await generarPdf(d.id));
+  return { carpeta, documentos: docs.length };
+}
+
+module.exports = { guardarTrimestre, libroEmitidas, resumenTrimestral, rango, COLUMNAS };

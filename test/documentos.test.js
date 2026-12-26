@@ -19,7 +19,7 @@ test('rechaza fecha anterior a la última emitida de la serie, sin consumir núm
   const { db, borrador, emitir } = entorno();
   emitir('2026-11-10');
   const antigua = borrador('2026-11-09');
-  assert.throws(() => documentos.emitir(db, antigua.id, { hoy: '2030-01-01' }), /anterior a la de la última/);
+  assert.throws(() => documentos.emitir(db, antigua.id, { hoy: '2030-01-01' }), /última factura de la serie F es del 10\/11\/2026/);
   assert.equal(documentos.obtener(db, antigua.id).estado, 'borrador');
   assert.equal(emitir('2026-11-10').numero, 'F2026-0002'); // mismo día vale y no hay hueco
 });
@@ -27,7 +27,7 @@ test('rechaza fecha anterior a la última emitida de la serie, sin consumir núm
 test('no se emite con fecha futura ni sin líneas ni con NIF de cliente inválido', () => {
   const { db, cliente, borrador } = entorno();
   assert.throws(() => documentos.emitir(db, borrador('2026-11-10').id, { hoy: '2026-11-09' }), /futura/);
-  assert.throws(() => documentos.emitir(db, borrador('2026-11-10', { lineas: [] }).id, { hoy: '2030-01-01' }), /al menos una línea/);
+  assert.throws(() => documentos.emitir(db, borrador('2026-11-10', { lineas: [] }).id, { hoy: '2030-01-01' }), /al menos un concepto/);
   const sinNif = clientes.guardar(db, { nombre: 'Sin NIF' });
   assert.throws(() => documentos.emitir(db, borrador('2026-11-10', { cliente_id: sinNif.id }).id, { hoy: '2030-01-01' }), /identificación fiscal/);
   assert.ok(cliente);
@@ -203,7 +203,7 @@ test('emitir: si el número ya existe en otra serie, mensaje en español en vez 
   const b = series.crear(db, { tipo: 'factura', prefijo: 'B', nombre: 'Serie B' }, { hoy: '2026-11-10' });
   emitir('2026-11-01'); // F2026-0001
   db.prepare("UPDATE series SET formato = 'F{AAAA}-{N:4}' WHERE id = ?").run(b.id); // saltándose la comprobación de series
-  assert.throws(() => emitir('2026-11-02', { serie_id: b.id }), /El número F2026-0001 ya existe \(serie F\)\. Cambia el formato o el último número en Ajustes → Series\./);
+  assert.throws(() => emitir('2026-11-02', { serie_id: b.id }), /El número F2026-0001 ya existe \(serie F\)\. Cambia el formato o el último número en Configuración → Series\./);
 });
 
 test('borrar: un documento emitido exige forzar; el borrador sigue igual', () => {
@@ -264,4 +264,59 @@ test('borrar forzado se rechaza si una rectificativa referencia la factura', () 
   documentos.borrar(db, re.id, { forzar: true });
   documentos.borrar(db, f.id, { forzar: true });
   assert.equal(documentos.obtener(db, f.id), null);
+});
+
+test('anular deja la factura a cero aunque el recargo de equivalencia del cliente haya cambiado', () => {
+  const { db, cliente, emitir } = entorno();
+  const f = emitir('2026-11-01');
+  clientes.guardar(db, { ...cliente, recargo_equivalencia: true });
+  assert.equal(documentos.anular(db, f.id, 'Error', { hoy: '2026-11-02' }).total, -f.total);
+});
+
+test('no se puede rectificar más de lo facturado', () => {
+  const { db, emitir } = entorno();
+  const f = emitir('2026-11-01');
+  const olvidada = documentos.guardar(db, { ...documentos.rectificar(db, f.id, { hoy: '2026-11-02' }), motivo: 'Error' });
+  documentos.anular(db, f.id, 'Error', { hoy: '2026-11-02' });
+  assert.throws(() => documentos.emitir(db, olvidada.id, { hoy: '2026-11-03' }), /resta más/);
+});
+
+test('tras anular la factura se puede volver a facturar el presupuesto y los albaranes', () => {
+  const { db, emitir } = entorno();
+  const p = emitir('2026-11-01', {}, 'presupuesto');
+  const f = documentos.emitir(db, documentos.convertir(db, p.id, { hoy: '2026-11-02' }).id, { hoy: '2026-11-02' });
+  assert.throws(() => documentos.convertir(db, p.id), /Ya existe la factura/);
+  documentos.anular(db, f.id, 'Error', { hoy: '2026-11-02' });
+  assert.ok(documentos.convertir(db, p.id, { hoy: '2026-11-03' }).id);
+  const a = emitir('2026-11-01', {}, 'albaran');
+  const g = documentos.emitir(db, documentos.facturarAlbaranes(db, [a.id], { hoy: '2026-11-03' }).id, { hoy: '2026-11-03' });
+  documentos.anular(db, g.id, 'Error', { hoy: '2026-11-03' });
+  assert.equal(documentos.obtener(db, a.id).factura_id, null);
+  assert.deepEqual(documentos.obtener(db, g.id).albaranes.map((x) => x.id), [a.id]); // el PDF de la anulada sigue citando su albarán
+  assert.ok(documentos.facturarAlbaranes(db, [a.id]).id);
+});
+
+test('listar busca por número, cliente, concepto e importe, sin distinguir tildes', () => {
+  const { db, borrador, emitir } = entorno();
+  const f = emitir('2026-11-01', { irpf_pct: 0, lineas: [{ descripcion: 'Reparación de tubería', cantidad: 1, precio_unitario: 102030, tipo_iva: 21 }] }); // 1.234,56 €
+  borrador('2026-11-02');
+  const ids = (texto) => documentos.listar(db, { texto }).map((d) => d.id);
+  for (const texto of ['reparacion', 'TUBERÍA', 'f2026-0001', '1.234,56', '1234,56', '1234', '1.234,56 €']) assert.deepEqual(ids(texto), [f.id], texto);
+  assert.equal(ids('empresa').length, 2);
+  assert.deepEqual(ids('1.234,57'), []);
+});
+
+test('los albaranes en borrador no salen como pendientes de facturar', () => {
+  const { db, borrador, emitir } = entorno();
+  borrador('2026-11-01', {}, 'albaran');
+  const a = emitir('2026-11-01', {}, 'albaran');
+  assert.deepEqual(documentos.listar(db, { tipos: ['albaran'], estado_albaran: 'pendiente' }).map((d) => d.id), [a.id]);
+});
+
+test('una factura nueva propone «Transferencia» solo si hay IBAN', () => {
+  const { db } = entorno();
+  assert.equal(documentos.nuevo(db, 'factura').forma_pago, '');
+  const { emisor, defectos } = config.obtener(db);
+  config.guardar(db, { emisor: { ...emisor, iban: 'ES9121000418450200051332' }, defectos });
+  assert.equal(documentos.nuevo(db, 'factura').forma_pago, 'Transferencia');
 });

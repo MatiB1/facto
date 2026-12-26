@@ -120,3 +120,17 @@ test('XLSX: importes como números, fechas como fechas y fila de totales', async
   assert.equal(h.getCell('N10').value, libro.totales.total / 100);
   fs.unlinkSync(ruta);
 });
+
+test('guardarTrimestre deja el libro y un PDF por factura en una carpeta', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'facto-trimestre-'));
+  const e = entorno();
+  e.emitir('2026-09-30'); // otro trimestre
+  e.emitir('2026-10-01');
+  e.emitir('2026-12-31');
+  const r = await require('../src/informes').guardarTrimestre(e.db, { anio: 2026, trimestre: 4 }, dir, async () => Buffer.from('%PDF'));
+  assert.equal(r.documentos, 2);
+  assert.deepEqual(fs.readdirSync(r.carpeta).sort(), ['F2026-0002 - Empresa SL.pdf', 'F2026-0003 - Empresa SL.pdf', 'Libro de facturas emitidas 4T 2026.xlsx']);
+  await assert.rejects(require('../src/informes').guardarTrimestre(e.db, { anio: 2025, trimestre: 1 }, dir, async () => ''), /No hay facturas/);
+});

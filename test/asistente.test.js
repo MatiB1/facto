@@ -34,7 +34,8 @@ test('ids únicos y vectores para todas las entradas', () => {
 test('rutas, datos y pantallas de conocimiento.js son válidos', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
   const secciones = [...app.match(/const SECCIONES = \[([\s\S]*?)\n\];/)[1].matchAll(/\['(\w+)'/g)].map((m) => m[1]);
-  assert.deepEqual([...PANTALLAS].sort(), [...secciones, 'asistente'].sort());
+  // proformas no está en el menú: es una pestaña de Presupuestos
+  assert.deepEqual([...PANTALLAS].sort(), [...secciones, 'proformas', 'asistente'].sort());
   for (const e of conocimiento) {
     for (const [texto, ruta] of e.ir ?? []) assert.match(ruta, RUTAS, `${e.id}: ${texto}`);
     if (e.consulta) assert.ok(consultas.CONSULTAS[e.consulta], `${e.id}: consulta ${e.consulta}`);

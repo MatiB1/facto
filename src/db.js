@@ -1,4 +1,8 @@
 const Database = require('better-sqlite3');
+const antiguos = require('./datos-antiguos');
+
+const sinTildes = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const sqlJson = (v) => `'${JSON.stringify(v).replace(/'/g, "''")}'`;
 
 // Triggers que impiden borrar; documentos.borrar(forzar) los quita y los recrea con este mismo SQL.
 const TRIGGERS = {
@@ -267,12 +271,21 @@ const MIGRACIONES = [
   CREATE INDEX locales_cliente ON locales (cliente_id);`,
   // 14: albarán del que viene cada línea de una factura, para agruparlas en el PDF con su número y fecha.
   `ALTER TABLE lineas ADD COLUMN albaran_id INTEGER REFERENCES documentos(id) ON DELETE SET NULL;`,
+  // 15: índices (sin ellos, listados e Inicio tardan segundos con miles de facturas). Además, el diseño, el aviso y la rejilla de
+  // albarán dejan de venir de serie: a quien ya tenía Facto configurado y los usaba sin haberlos guardado, se le guardan.
+  `CREATE INDEX documentos_rectifica ON documentos (rectifica_id);
+  CREATE INDEX documentos_factura ON documentos (factura_id);
+  CREATE INDEX lineas_documento ON lineas (documento_id);
+  UPDATE config SET valor = json_set(valor, '$.aviso', '${antiguos.AVISO}') WHERE clave = 'diseno_pdf' AND json_type(valor, '$.aviso') IS NULL;
+  INSERT INTO config (clave, valor) SELECT 'diseno_pdf', ${sqlJson(antiguos.DISENO)} WHERE EXISTS (SELECT 1 FROM config WHERE clave = 'emisor') AND NOT EXISTS (SELECT 1 FROM config WHERE clave = 'diseno_pdf');
+  INSERT INTO config (clave, valor) SELECT 'plantilla_albaran', ${sqlJson(antiguos.PLANTILLA_ALBARAN)} WHERE EXISTS (SELECT 1 FROM config WHERE clave = 'emisor') AND NOT EXISTS (SELECT 1 FROM config WHERE clave = 'plantilla_albaran');`,
 ];
 
 function abrir(ruta = ':memory:') {
   const db = new Database(ruta);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  db.function('sin_tildes', { deterministic: true }, sinTildes); // búsquedas sin distinguir tildes ni mayúsculas
   migrar(db);
   return db;
 }
@@ -297,4 +310,4 @@ function migrar(db) {
   }
 }
 
-module.exports = { abrir, migrar, MIGRACIONES, TRIGGERS };
+module.exports = { abrir, migrar, sinTildes, MIGRACIONES, TRIGGERS };

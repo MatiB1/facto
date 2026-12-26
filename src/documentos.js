@@ -7,7 +7,7 @@ const fechas = require('./fechas');
 const verifactu = require('./verifactu');
 const cobros = require('./cobros');
 const series = require('./series');
-const { TRIGGERS } = require('./db');
+const { TRIGGERS, sinTildes } = require('./db');
 
 const TIPOS = ['factura', 'rectificativa', 'presupuesto', 'proforma', 'albaran'];
 const FISCALES = ['factura', 'rectificativa']; // con efectos fiscales: numeración correlativa, inmutables, registro Verifactu
@@ -24,17 +24,19 @@ function obtener(db, id) {
   if (!f) return null;
   const json = (s) => (s ? JSON.parse(s) : null);
   return { ...f, desglose: json(f.desglose) ?? [], cliente_snapshot: json(f.cliente_snapshot), emisor_snapshot: json(f.emisor_snapshot), lineas: lineasDe(db, id),
-    albaranes: db.prepare('SELECT id, numero, fecha_emision FROM documentos WHERE factura_id = ? ORDER BY fecha_emision, id').all(id) };
+    // también los de sus líneas: al anular la factura los albaranes se liberan, pero su PDF sigue citándolos
+    albaranes: db.prepare(`SELECT id, numero, fecha_emision FROM documentos WHERE factura_id = @id
+      OR id IN (SELECT albaran_id FROM lineas WHERE documento_id = @id) ORDER BY fecha_emision, id`).all({ id }) };
 }
 
 // Valores iniciales de un documento nuevo; el editor los completa al elegir cliente.
 function nuevo(db, tipo, { hoy = fechas.hoy() } = {}) {
   if (!TIPOS.includes(tipo)) throw new Error('Tipo de documento no válido.');
-  const { defectos } = config.obtener(db);
+  const { defectos, emisor } = config.obtener(db);
   return {
     tipo, serie_id: serieDeTipo(db, tipo), fecha_emision: hoy, fecha_operacion: null,
     fecha_vencimiento: fechas.sumarDias(hoy, defectos.dias_vencimiento), cliente_id: null, regimen: 'general',
-    apartado_exencion: null, irpf_pct: defectos.irpf, forma_pago: '', notas: '', direccion_entrega: '', descuento_pp_pct: 0, lineas: [],
+    apartado_exencion: null, irpf_pct: defectos.irpf, forma_pago: emisor?.iban ? 'Transferencia' : '', notas: '', direccion_entrega: '', descuento_pp_pct: 0, lineas: [],
   };
 }
 
@@ -43,6 +45,12 @@ function calcularDocumento(d, cliente) {
     lineas: d.lineas ?? [], regimen: d.regimen, recargo_equivalencia: !!cliente?.recargo_equivalencia,
     irpf_pct: d.irpf_pct, descuento_pp_pct: d.descuento_pp_pct, apartado: d.apartado_exencion,
   });
+}
+
+// El recargo de equivalencia de una rectificativa es el de la factura que rectifica, aunque la ficha del cliente haya cambiado después.
+function clienteDeCalculo(db, d, cliente) {
+  const original = d.tipo === 'rectificativa' && d.rectifica_id ? fila(db, d.rectifica_id) : null;
+  return original?.cliente_snapshot ? { ...cliente, recargo_equivalencia: JSON.parse(original.cliente_snapshot).recargo_equivalencia } : cliente;
 }
 
 // Crea o actualiza un borrador, recalculando y guardando sus totales.
@@ -68,9 +76,9 @@ function guardar(db, d) {
     if (original?.tipo !== 'factura' || original.estado !== 'emitida') throw new Error('Solo se puede rectificar una factura emitida.');
   }
   const lineas = d.lineas ?? [];
-  lineas.forEach((l, i) => { if (!String(l.descripcion ?? '').trim()) throw new Error(`Línea ${i + 1}: la descripción es obligatoria.`); });
+  lineas.forEach((l, i) => { if (!String(l.descripcion ?? '').trim()) throw new Error(`Concepto ${i + 1}: la descripción es obligatoria.`); });
 
-  const r = calcularDocumento({ ...d, regimen }, cliente); // lanza si hay importes o IVA no válidos
+  const r = calcularDocumento({ ...d, regimen }, clienteDeCalculo(db, { ...d, tipo }, cliente)); // lanza si hay importes o IVA no válidos
   const valores = Object.fromEntries(CAMPOS.map((k) => [k, d[k] ?? null]));
   Object.assign(valores, {
     tipo, regimen, irpf_pct: Number(d.irpf_pct ?? 0), forma_pago: d.forma_pago ?? '', notas: d.notas ?? '',
@@ -126,7 +134,7 @@ function borrar(db, id, { forzar = false } = {}) {
 }
 
 function validarIdentificacionCliente(c, reg) {
-  if (!c.nif) throw new Error('El cliente necesita identificación fiscal para emitir una factura.');
+  if (!c.nif) throw new Error(`Falta el NIF o identificación fiscal de ${c.nombre}. Añádelo en su ficha para poder emitir.`);
   const nacional = c.pais === 'ES' && c.tipo_id === 'NIF';
   if (nacional && !nifValido(c.nif)) throw new Error('El NIF del cliente no es válido.');
   if (reg.exigeNifIva && (c.tipo_id !== 'NIF-IVA' || c.pais === 'ES')) {
@@ -140,7 +148,7 @@ function emitir(db, id, { hoy = fechas.hoy(), ahora = new Date() } = {}) {
     const doc = obtener(db, id);
     if (!doc) throw new Error('El documento no existe.');
     if (doc.estado !== 'borrador') throw new Error('El documento ya está emitido.');
-    if (!doc.lineas.length) throw new Error('Añade al menos una línea.');
+    if (!doc.lineas.length) throw new Error('Añade al menos un concepto.');
     const { emisor } = config.obtener(db);
     if (!emisor) throw new Error('Configura primero los datos del emisor.');
     const cliente = clientes.obtener(db, doc.cliente_id);
@@ -152,7 +160,7 @@ function emitir(db, id, { hoy = fechas.hoy(), ahora = new Date() } = {}) {
       if (doc.fecha_emision > hoy) throw new Error('La fecha de emisión no puede ser futura.');
       const ultima = db.prepare("SELECT MAX(fecha_emision) AS f FROM documentos WHERE serie_id = ? AND estado = 'emitida'").get(serie.id).f;
       if (ultima && doc.fecha_emision < ultima) {
-        throw new Error(`La fecha de emisión no puede ser anterior a la de la última factura emitida en la serie ${serie.prefijo} (${ultima}).`);
+        throw new Error(`La última factura de la serie ${serie.prefijo} es del ${ultima.split('-').reverse().join('/')}. Pon esa fecha o una posterior.`);
       }
     }
     if (doc.tipo === 'rectificativa') {
@@ -161,18 +169,22 @@ function emitir(db, id, { hoy = fechas.hoy(), ahora = new Date() } = {}) {
       if (!String(doc.motivo ?? '').trim()) throw new Error('Indica el motivo de la rectificación.');
     }
 
-    const r = calcularDocumento(doc, cliente);
+    const r = calcularDocumento(doc, clienteDeCalculo(db, doc, cliente));
+    const neto = doc.tipo === 'rectificativa' ? cobros.resumen(db, doc.rectifica_id).total + r.total : null;
+    if (r.total < 0 && neto < 0) throw new Error('La rectificativa resta más de lo que queda por rectificar de la factura original. Revisa los importes o elimina este borrador.');
     const anio = Number(doc.fecha_emision.slice(0, 4));
     const { ultimo } = db.prepare(`INSERT INTO contadores (serie_id, anio, ultimo) VALUES (?, ?, 1)
       ON CONFLICT (serie_id, anio) DO UPDATE SET ultimo = ultimo + 1 RETURNING ultimo`).get(serie.id, anio);
     const numero = series.formatear(serie.formato, serie.prefijo, anio, ultimo);
     const otro = db.prepare('SELECT s.prefijo FROM documentos d JOIN series s ON s.id = d.serie_id WHERE d.numero = ?').get(numero);
-    if (otro) throw new Error(`El número ${numero} ya existe (serie ${otro.prefijo}). Cambia el formato o el último número en Ajustes → Series.`);
+    if (otro) throw new Error(`El número ${numero} ya existe (serie ${otro.prefijo}). Cambia el formato o el último número en Configuración → Series.`);
 
     db.prepare(`UPDATE documentos SET numero = @numero, estado = 'emitida', cliente_snapshot = @cliente, emisor_snapshot = @emisor,
       base = @base, cuota_iva = @cuota_iva, cuota_re = @cuota_re, retencion = @retencion, total = @total, desglose = @desglose WHERE id = @id`)
       .run({ id, numero, cliente: JSON.stringify(cliente), emisor: JSON.stringify(emisor), base: r.base, cuota_iva: r.cuota_iva,
         cuota_re: r.cuota_re, retencion: r.retencion, total: r.total, desglose: JSON.stringify(r.desglose) });
+    // Factura anulada por completo: sus albaranes vuelven a estar pendientes de facturar.
+    if (neto === 0) db.prepare('UPDATE documentos SET factura_id = NULL WHERE factura_id = ?').run(doc.rectifica_id);
     const emitido = obtener(db, id);
     if (fiscal) verifactu.registrarAlta(db, emitido, { ahora }); // misma transacción: sin registro no hay factura
     return emitido;
@@ -210,14 +222,16 @@ function rectificar(db, facturaId, opciones) {
 
 // Anula una factura emitida con una rectificativa R1 por el total en negativo, emitida en la misma transacción.
 function anular(db, facturaId, motivo, opciones) {
+  motivo = String(motivo ?? '').trim();
   return db.transaction(() => {
     const f = obtener(db, facturaId);
     if (f?.tipo !== 'factura' || f.estado !== 'emitida') throw new Error('Solo se puede anular una factura emitida.');
     const neto = cobros.resumen(db, facturaId);
     if (neto.estado_cobro === 'anulada') throw new Error('La factura ya está anulada.');
     if (neto.total !== f.total) throw new Error('La factura ya tiene rectificativas emitidas; anúlala con una rectificativa manual.');
+    if (!motivo) throw new Error('Indica el motivo de la anulación.');
     const r = rectificar(db, facturaId, opciones);
-    guardar(db, { ...r, motivo: String(motivo ?? '').trim() || 'Operación anulada: el cliente canceló el servicio' });
+    guardar(db, { ...r, motivo });
     return emitir(db, r.id, opciones);
   })();
 }
@@ -226,7 +240,8 @@ function anular(db, facturaId, motivo, opciones) {
 function convertir(db, id, opciones) {
   const o = obtener(db, id);
   if (!['presupuesto', 'proforma'].includes(o?.tipo) || o.estado !== 'emitida') throw new Error('Solo se puede convertir un presupuesto o proforma emitido.');
-  const previa = db.prepare("SELECT numero FROM documentos WHERE origen_id = ? AND tipo = 'factura'").get(id);
+  const previa = db.prepare("SELECT id, numero FROM documentos WHERE origen_id = ? AND tipo = 'factura'").all(id)
+    .find((f) => cobros.resumen(db, f.id)?.estado_cobro !== 'anulada'); // si se anuló, se puede volver a facturar
   if (previa) throw new Error(`Ya existe la factura ${previa.numero ?? '(en borrador)'} creada desde este documento.`);
   return db.transaction(() => {
     const factura = crearBorradorDesde(db, id, { tipo: 'factura', origen_id: id }, opciones);
@@ -255,6 +270,8 @@ function facturarAlbaranes(db, ids, opciones) {
         throw new Error(`Los albaranes ${primero.numero} y ${a.numero} tienen distinto régimen o IRPF: no se pueden mezclar en una factura.`);
       }
     }
+    const distinto = albaranes.find((a) => a.descuento_pp_pct !== primero.descuento_pp_pct);
+    if (distinto) throw new Error(`Los albaranes ${primero.numero} y ${distinto.numero} tienen distinto descuento por pronto pago: no se pueden mezclar en una factura.`);
     const lista = `Albaranes: ${albaranes.map((a) => a.numero).join(', ')}`;
     const factura = crearBorradorDesde(db, primero.id, {
       tipo: 'factura', origen_id: null, lineas: albaranes.flatMap((a) => copiarLineas(a.lineas).map((l) => ({ ...l, albaran_id: a.id }))),
@@ -274,7 +291,15 @@ function estadoPresupuesto(db, id, estado) {
   return obtener(db, id);
 }
 
-// filtros: { tipos: [...], estado, desde, hasta, cliente_id, texto }
+// '1.234,56' -> ese importe exacto en céntimos; '1234' -> de 1.234,00 a 1.234,99. Si no es un importe, un rango imposible.
+function importeBuscado(texto) {
+  const m = texto.trim().replace(/\s*€$/, '').match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/);
+  if (!m) return [1, 0];
+  const euros = Number(m[1].replace(/\./g, '')) * 100;
+  return m[2] === undefined ? [euros, euros + 99] : Array(2).fill(euros + Number(m[2].padEnd(2, '0')));
+}
+
+// filtros: { tipos: [...], estado, desde, hasta, cliente_id, texto (número, cliente, concepto o importe) }
 function listar(db, { tipos = TIPOS, estado, desde, hasta, cliente_id, texto, estado_cobro, estado_albaran } = {}) {
   const donde = [`d.tipo IN (${tipos.map(() => '?').join(', ')})`];
   const params = [...tipos];
@@ -283,16 +308,22 @@ function listar(db, { tipos = TIPOS, estado, desde, hasta, cliente_id, texto, es
   if (desde) filtro('d.fecha_emision >= ?', desde);
   if (hasta) filtro('d.fecha_emision <= ?', hasta);
   if (cliente_id) filtro('d.cliente_id = ?', cliente_id);
-  if (texto) filtro("(d.numero LIKE ? OR COALESCE(json_extract(d.cliente_snapshot, '$.nombre'), c.nombre) LIKE ?)", `%${texto}%`, `%${texto}%`);
-  if (estado_albaran) filtro(estado_albaran === 'facturado' ? 'd.factura_id IS NOT NULL' : 'd.factura_id IS NULL');
+  if (texto?.trim()) {
+    const like = `%${sinTildes(texto.trim())}%`;
+    const [desdeImporte, hastaImporte] = importeBuscado(texto);
+    filtro(`(sin_tildes(d.numero) LIKE ? OR sin_tildes(COALESCE(json_extract(d.cliente_snapshot, '$.nombre'), c.nombre)) LIKE ?
+      OR EXISTS (SELECT 1 FROM lineas l WHERE l.documento_id = d.id AND sin_tildes(l.descripcion) LIKE ?) OR ABS(d.total) BETWEEN ? AND ?)`, like, like, like, desdeImporte, hastaImporte);
+  }
+  if (estado_albaran) filtro(estado_albaran === 'facturado' ? 'd.factura_id IS NOT NULL' : "d.factura_id IS NULL AND d.estado = 'emitida'");
+  const estadosCobro = tipos.includes('factura') ? cobros.estados(db) : null;
   return db.prepare(`SELECT d.id, d.tipo, d.numero, d.estado, d.estado_presupuesto, d.fecha_emision, d.fecha_vencimiento, d.base, d.total, d.cliente_id, d.factura_id,
       (SELECT f.numero FROM documentos f WHERE f.id = d.factura_id) AS factura_numero,
       COALESCE(json_extract(d.cliente_snapshot, '$.nombre'), c.nombre) AS cliente_nombre,
       (SELECT e.estado FROM envios e WHERE e.documento_id = d.id ORDER BY e.id DESC LIMIT 1) AS ultimo_envio
     FROM documentos d JOIN clientes c ON c.id = d.cliente_id
     WHERE ${donde.join(' AND ')} ORDER BY d.fecha_emision DESC, d.id DESC`).all(params)
-    .map((d) => (d.tipo === 'factura' && d.estado === 'emitida' ? { ...d, estado_cobro: cobros.resumen(db, d.id).estado_cobro } : d))
+    .map((d) => (d.tipo === 'factura' && d.estado === 'emitida' ? { ...d, estado_cobro: estadosCobro.get(d.id) } : d))
     .filter((d) => !estado_cobro || d.estado_cobro === estado_cobro);
 }
 
-module.exports = { nuevo, obtener, guardar, borrar, emitir, crearBorradorDesde, rectificar, anular, convertir, facturarAlbaranes, estadoPresupuesto, listar, calcularDocumento, serieDeTipo, TIPOS, FISCALES };
+module.exports = { nuevo, obtener, guardar, borrar, emitir, crearBorradorDesde, rectificar, anular, convertir, facturarAlbaranes, estadoPresupuesto, listar, calcularDocumento, clienteDeCalculo, serieDeTipo, TIPOS, FISCALES };

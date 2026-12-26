@@ -4,7 +4,7 @@ import { el, icono, boton, cargarEn } from './ui.js';
 const NOTA_FISCAL = 'Orientativo. Si tienes dudas sobre tu caso, consúltalo con tu gestor.';
 
 const pantallaActual = () => location.hash.replace(/^#\//, '').split(/[/?]/)[0] || 'inicio';
-const ANCHO = { normal: 460, min: 320, max: 900, paso: 20 }; // px
+const ANCHO = { normal: 360, min: 280, max: 900, paso: 20 }; // px
 
 export function montarAsistente() {
   let vacia = true; // sin preguntas todavía: se muestra el saludo y se refrescan las sugerencias al cambiar de pantalla
@@ -26,7 +26,7 @@ export function montarAsistente() {
       el('div', {}, el('h2', {}, 'Asistente'), el('small', {}, 'Funciona sin internet. Lo que escribes no sale de tu ordenador.')),
       boton('', { 'data-solo-icono': '', 'data-variante': 'sutil', 'aria-label': 'Cerrar el asistente', onclick: () => cerrar() }, 'cerrar')),
     conversacion, formulario);
-  const lanzador = boton('Asistente', { id: 'lanzador-asistente', 'data-variante': 'principal', 'aria-expanded': 'false', 'aria-controls': 'panel-asistente', onclick: () => alternar() }, 'info');
+  const lanzador = boton('Asistente', { 'aria-expanded': 'false', 'aria-controls': 'panel-asistente', title: 'Asistente (F1)', onclick: () => alternar() }, 'asistente');
 
   const fichas = (lista, alElegir) => el('ul', { className: 'asistente-fichas' },
     lista.map(({ id, titulo }) => el('li', {}, boton(titulo, { 'data-variante': 'sutil', 'data-tamano': 'pequeno', onclick: () => alElegir(id, titulo) }))));
@@ -165,7 +165,7 @@ export function montarAsistente() {
   });
   window.addEventListener('hashchange', () => { if (vacia && !panel.hidden) pintarInicio(); });
 
-  // El ancho vive en --ancho-asistente de :root: lo usan el panel, el hueco que deja al contenido y la posición del lanzador.
+  // El ancho vive en --ancho-asistente de :root: lo usan el panel y el hueco que deja al contenido.
   // Al arrastrar no pasa del 70 % de la ventana; al arrancar no se recorta (la ventana puede abrirse minimizada) y el CSS lo limita al 90 %.
   function ponerAncho(px, tope = window.innerWidth * 0.7) {
     const ancho = Math.round(Math.min(Math.max(px, ANCHO.min), ANCHO.max, Math.max(tope, ANCHO.min)));
@@ -194,5 +194,6 @@ export function montarAsistente() {
   });
   ponerAncho(Number(localStorage.getItem('ancho-asistente')) || ANCHO.normal, Infinity);
 
-  document.body.append(panel, lanzador);
+  document.querySelector('#menu ul:last-of-type').prepend(el('li', {}, lanzador)); // encima de Configuración
+  document.body.append(panel);
 }

@@ -76,7 +76,7 @@ test('regímenes sin IVA: tipo 0, sin recargo, con mención y código Verifactu'
 
 test('validaciones', () => {
   assert.throws(() => calcular({ lineas: [l(1.0001, 100)] }), /3 decimales/);
-  assert.throws(() => calcular({ lineas: [l(1, 10.5)] }), /céntimos/);
+  assert.throws(() => calcular({ lineas: [l(1, 10.5)] }), /precio válido/);
   assert.throws(() => calcular({ lineas: [l(1, 100, 5)] }), /IVA/);
   assert.throws(() => calcular({ lineas: [l(1, 100, 21, 101)] }), /descuento/);
   assert.throws(() => calcular({ lineas: [l(1, 100)], irpf_pct: -1 }), /IRPF/);

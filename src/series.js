@@ -47,9 +47,10 @@ function comprobarColision(db, id, prefijo, formato, anio) {
   }
 }
 
-// ultimo = último número usado en el año de `hoy` (0 si aún no hay).
+// ultimo = último número usado en el año de `hoy` (0 si aún no hay); siguiente = el número que saldrá al emitir.
 const listar = (db, { hoy = fechas.hoy() } = {}) => db.prepare(`SELECT s.id, s.tipo, s.prefijo, s.nombre, s.formato,
-  COALESCE((SELECT c.ultimo FROM contadores c WHERE c.serie_id = s.id AND c.anio = ?), 0) AS ultimo FROM series s ORDER BY s.id`).all(Number(hoy.slice(0, 4)));
+  COALESCE((SELECT c.ultimo FROM contadores c WHERE c.serie_id = s.id AND c.anio = ?), 0) AS ultimo FROM series s ORDER BY s.id`).all(Number(hoy.slice(0, 4)))
+  .map((s) => ({ ...s, siguiente: formatear(s.formato, s.prefijo, Number(hoy.slice(0, 4)), s.ultimo + 1) }));
 
 function crear(db, { tipo, prefijo, nombre }, { hoy = fechas.hoy() } = {}) {
   prefijo = String(prefijo ?? '').trim().toUpperCase();
@@ -60,7 +61,7 @@ function crear(db, { tipo, prefijo, nombre }, { hoy = fechas.hoy() } = {}) {
   if (db.prepare('SELECT 1 FROM series WHERE prefijo = ?').get(prefijo)) throw new Error(`Ya existe una serie con el prefijo ${prefijo}.`);
   comprobarColision(db, null, prefijo, FORMATO_DEFECTO, Number(hoy.slice(0, 4)));
   const { lastInsertRowid } = db.prepare('INSERT INTO series (tipo, prefijo, nombre) VALUES (?, ?, ?)').run(tipo, prefijo, nombre);
-  return { id: Number(lastInsertRowid), tipo, prefijo, nombre, formato: FORMATO_DEFECTO, ultimo: 0 };
+  return listar(db, { hoy }).find((x) => x.id === Number(lastInsertRowid));
 }
 
 function actualizar(db, id, { formato, ultimo }, { hoy = fechas.hoy() } = {}) {

@@ -84,6 +84,10 @@ function registrar(ipcMain, db, deps) {
       else excel.exportarLibroCsv(libro, r.filePath);
       return r.filePath;
     },
+    'informes:prepararTrimestre': async (filtro) => {
+      const r = await dialog.showOpenDialog(ventana(), { title: 'Elige dónde guardar la carpeta del trimestre', properties: ['openDirectory', 'createDirectory'] });
+      return r.canceled ? null : informes.guardarTrimestre(db, filtro, r.filePaths[0], deps.generarPdf);
+    },
     'recurrentes:listar': () => recurrentes.listar(db),
     'recurrentes:obtener': (id) => recurrentes.obtener(db, id),
     'recurrentes:guardar': (datos) => recurrentes.guardar(db, datos),
@@ -146,7 +150,7 @@ function registrar(ipcMain, db, deps) {
     'mail:obtenerSmtp': () => mail.obtenerSmtp(db),
     'mail:guardarSmtp': (datos) => mail.guardarSmtp(db, datos, deps.cifrado),
     'mail:enviarPrueba': (destinatario) => mail.enviarPrueba(db, destinatario, deps),
-    'mail:preparar': (id) => mail.preparar(db, id),
+    'mail:preparar': (id, modo) => mail.preparar(db, id, modo),
     'mail:enviar': (datos) => mail.enviar(db, datos, deps),
     'mail:reintentar': (id) => mail.reintentar(db, id, deps),
     'mail:historial': (documentoId) => mail.historial(db, documentoId),
@@ -164,7 +168,7 @@ function registrar(ipcMain, db, deps) {
     },
     'documentos:listar': (filtro) => documentos.listar(db, filtro),
     // Totales en vivo para el editor: el cliente aporta el recargo de equivalencia.
-    'documentos:calcular': (datos) => documentos.calcularDocumento(datos, datos.cliente_id ? clientes.obtener(db, datos.cliente_id) : null),
+    'documentos:calcular': (datos) => documentos.calcularDocumento(datos, documentos.clienteDeCalculo(db, datos, datos.cliente_id ? clientes.obtener(db, datos.cliente_id) : null)),
     'productos:listar': (filtro) => productos.listar(db, filtro),
     'productos:obtener': (id) => productos.obtener(db, id),
     'productos:guardar': (datos) => productos.guardar(db, datos),

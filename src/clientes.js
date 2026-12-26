@@ -1,5 +1,6 @@
 const { nifValido, normalizarNif } = require('./nif');
 const { IRPF } = require('./config');
+const { sinTildes } = require('./db');
 
 const TIPOS_ID = ['NIF', 'NIF-IVA', 'PASAPORTE', 'OTRO'];
 const COLUMNAS = ['nombre', 'tipo_id', 'nif', 'direccion', 'cp', 'poblacion', 'provincia', 'pais', 'email', 'telefono',
@@ -22,7 +23,7 @@ function validar(d) {
   if (!/^[A-Z]{2}$/.test(c.pais)) errores.push('El país debe ser un código de 2 letras (ES, PT, FR…).');
   if (c.pais === 'ES' && c.tipo_id === 'NIF' && c.nif && !nifValido(c.nif)) errores.push('El NIF no es válido.');
   if (c.pais === 'ES' && c.cp && !/^\d{5}$/.test(c.cp)) errores.push('El código postal debe tener 5 cifras.');
-  if (c.email && !/^\S+@\S+\.\S+$/.test(c.email)) errores.push('El email no es válido.');
+  if (c.email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(c.email)) errores.push('El email no es válido (solo se admite uno).');
   if (c.irpf_pct !== null && !IRPF.includes(c.irpf_pct)) errores.push('El IRPF debe ser 0, 1, 7, 15 o 19 %.');
   if (c.dias_vencimiento !== null && !(Number.isInteger(c.dias_vencimiento) && c.dias_vencimiento >= 0 && c.dias_vencimiento <= 365)) errores.push('Los días de vencimiento deben estar entre 0 y 365.');
   if (errores.length) throw new Error(errores.join(' '));
@@ -31,10 +32,9 @@ function validar(d) {
 
 const SELECT = `SELECT id, ${COLUMNAS.join(', ')} FROM clientes`;
 
-// shortcut: LIKE de SQLite ignora mayúsculas solo en ASCII (no "Ñ" ni acentos), pasar a una columna normalizada si molesta.
 function listar(db, { texto = '' } = {}) {
-  const like = `%${t(texto)}%`;
-  return db.prepare(`${SELECT} WHERE nombre LIKE @l OR nif LIKE @l OR email LIKE @l OR poblacion LIKE @l ORDER BY nombre`).all({ l: like });
+  const like = `%${sinTildes(t(texto))}%`;
+  return db.prepare(`${SELECT} WHERE sin_tildes(nombre) LIKE @l OR sin_tildes(nif) LIKE @l OR sin_tildes(email) LIKE @l OR sin_tildes(poblacion) LIKE @l ORDER BY nombre`).all({ l: like });
 }
 
 const obtener = (db, id) => db.prepare(`${SELECT} WHERE id = ?`).get(id) ?? null;

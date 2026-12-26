@@ -5,32 +5,18 @@ const IVA = [21, 10, 4];
 const LOGO_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 const DEFECTOS = { irpf: 0, iva: 21, dias_vencimiento: 30 };
 const DISENO = { plantillas: ['clasica', 'moderna', 'minimalista', 'elegante', 'talonario'], fuentes: ['sans', 'serif', 'redondeada'], logos: ['pequeno', 'mediano', 'grande'] };
-// Texto del recuadro «ATENCIÓN» del modelo (el título lo pone la plantilla).
-const AVISO_DEFECTO = 'Es obligación del cliente revisar la mercancía antes de firmar el conforme. Si faltase algún artículo, hágalo reflejar en la parte de atrás del documento. De no ser así, lamentablemente no se podrá atender ninguna reclamación.';
-const DISENO_DEFECTO = { plantilla: 'talonario', color: '#0b4fd6', fuente: 'sans', logo: 'mediano', pie: '', aviso: AVISO_DEFECTO };
+const DISENO_DEFECTO = { plantilla: 'moderna', color: '#0b4fd6', fuente: 'sans', logo: 'mediano', pie: '', aviso: '' };
 
 // Rejilla del albarán (a dos columnas) transcrita del modelo en papel. Cada familia lleva la unidad de sus productos.
 const UNIDADES_ALBARAN = ['Litros', 'Cantidad'];
 const MAX_FILAS_ALBARAN = 45; // por columna, contando cabeceras de familia y productos, para que quepa en un A4
-const PLANTILLA_ALBARAN_DEFECTO = {
-  columnas: [
-    [
-      { titulo: 'Línea de Productos Químicos', unidad: 'Litros', productos: ['Jabón lavavajillas máquina', 'Abrillantador lavavajillas', 'Jabón manual para vajilla', 'Desengrasante plancha', 'Desengrasante universal', 'Fregasuelos bioalcohol', 'Gel de manos para baños', 'Desinfectante general', 'Limpiacristales líquido', 'Jabón + abrillantador máquina', 'Lejía'] },
-      { titulo: 'Línea Celulosa/Papel Aluminio/Papel Film', unidad: 'Cantidad', productos: ['Pack mecha extra', 'Pack higiénico industrial', 'Papel térmico 80x80', 'Papel térmico tpv', 'Rollo papel aluminio 30', 'Rollo papel aluminio 40', 'Pack papel film de 30', 'Pack papel film de 45', 'Toallas de papel tissu'] },
-      { titulo: 'Línea Envases Comida Para Llevar', unidad: 'Cantidad', productos: ['Bolsas papel Kraft con asa', 'Cajas Kraft comida', 'Envases bisagra PP 500 c.c.', 'Envases bisagra PP 750 c.c.', 'Envases bisagra PP 1000 c.c.', 'Envase pollo + tapas', 'Tapas vasos cartón 240 c.c.', 'Vasos cartón decor 240 c.c.'] },
-    ],
-    [
-      { titulo: 'Línea Varios/Bolsas Basura y Guantes de Nitrilo', unidad: 'Cantidad', productos: ['Bolsa basura 52x58', 'Bolsa basura 85x105', 'Bolsa basura 115x150', 'Bolsas camiseta 42x53', 'Cepillos de barrer', 'Fregonas algodón o microfibra', 'Guantes nitrilo negros', 'Guantes nitrilo azules', 'Guantes satinados', 'Gorros cocina desechables', 'Nanas industrial 60 gr.', 'Caja de piedras limpieza plancha', 'Rollo bayeta estampada', 'Rollo trapo plancha', 'Pack salvauñas grande', 'Pack de bayetas microfibra'] },
-      { titulo: 'Línea de Servilletas de Papel y Manteles Polipropileno', unidad: 'Cantidad', productos: ['Mantelin 30x40', 'Servilletas 20x20', 'Servilletas 30x30', 'Servilletas 40x40', 'Servilletas miniservi', 'Servilletas'] },
-    ],
-  ],
-};
+const PLANTILLA_ALBARAN_DEFECTO = { columnas: [[], []] }; // vacía: el albarán sale con la tabla normal
 
 // Primer problema de la plantilla del albarán, o null si es válida.
 function errorPlantillaAlbaran(v) {
   if (!Array.isArray(v?.columnas) || v.columnas.length !== 2) return 'La plantilla del albarán debe tener exactamente 2 columnas.';
   for (const [c, familias] of v.columnas.entries()) {
-    if (!Array.isArray(familias) || !familias.length) return `La columna ${c + 1} necesita al menos una familia de productos.`;
+    if (!Array.isArray(familias)) return `La columna ${c + 1} no es válida.`;
     for (const [f, fam] of familias.entries()) {
       const donde = `Columna ${c + 1}, familia ${f + 1}`;
       if (!texto(fam?.titulo, 200)) return `${donde}: el título es obligatorio.`;
@@ -94,9 +80,9 @@ const disenoValido = (v) => v !== null && typeof v === 'object' && Object.keys(v
   && /^#[0-9a-f]{6}$/i.test(v.color) && typeof v.pie === 'string' && v.pie.length <= 300 && (v.pie.match(/\n/g) ?? []).length <= 3
   && typeof v.aviso === 'string' && v.aviso.length <= 500 && (v.aviso.match(/\n/g) ?? []).length <= 8;
 const AJUSTES = {
-  email_asunto: { defecto: '{numero} de {emisor}', valido: (v) => texto(v, 200), error: 'El asunto del email es obligatorio (máximo 200 caracteres).' },
+  email_asunto: { defecto: '{tipo} {numero} de {emisor}', valido: (v) => texto(v, 200), error: 'El asunto del email es obligatorio (máximo 200 caracteres).' },
   email_cuerpo: {
-    defecto: 'Hola {cliente},\n\nTe adjunto el documento {numero} por importe de {total}.\n\nUn saludo,\n{emisor}',
+    defecto: 'Hola {cliente},\n\nTe envío en PDF: {tipo} {numero}, por importe de {total}.\n\nUn saludo,\n{emisor}',
     valido: (v) => texto(v, 5000), error: 'El cuerpo del email es obligatorio (máximo 5000 caracteres).',
   },
   abrir_al_iniciar: { defecto: false, valido: (v) => typeof v === 'boolean', error: 'El ajuste de inicio con Windows debe ser sí o no.' },
@@ -123,7 +109,7 @@ function guardarAjustes(db, cambios) {
 }
 
 function obtener(db) {
-  return { emisor: leer(db, 'emisor'), defectos: leer(db, 'defectos') ?? DEFECTOS, ajustes: ajustes(db), plantilla_albaran_defecto: PLANTILLA_ALBARAN_DEFECTO };
+  return { emisor: leer(db, 'emisor'), defectos: leer(db, 'defectos') ?? DEFECTOS, ajustes: ajustes(db) };
 }
 
 function guardar(db, datos) {

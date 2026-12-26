@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { abrir } = require('../src/db');
@@ -29,7 +30,7 @@ test('CRUD de productos', () => {
   const db = abrir();
   const p = productos.guardar(db, { descripcion: 'Consultoría', precio: 5000, tipo_iva: 21 });
   assert.equal(productos.guardar(db, { id: p.id, descripcion: 'Consultoría', precio: 6000, tipo_iva: 10 }).precio, 6000);
-  assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 12.5, tipo_iva: 21 }), /céntimos/);
+  assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 12.5, tipo_iva: 21 }), /precio válido/);
   assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 1, tipo_iva: 5 }), /IVA/);
   productos.borrar(db, p.id);
   assert.equal(productos.listar(db).length, 0);
@@ -44,19 +45,29 @@ test('productos: unidad (ud./l./kg) y envase', () => {
   assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 1, unidad: 'm' }), /unidad/);
 });
 
-test('productos: la plantilla del albarán se siembra una sola vez', () => {
+test('una instalación nueva no trae ningún dato de inicio', () => {
   const db = abrir();
-  const existente = productos.guardar(db, { descripcion: 'Lejía', precio: 250, tipo_iva: 10 });
-  productos.sembrar(db);
-  const todos = productos.listar(db);
-  const total = require('../src/config').PLANTILLA_ALBARAN_DEFECTO.columnas.flat().flatMap((f) => f.productos).length;
-  assert.equal(todos.length, total);
-  assert.equal(productos.obtener(db, existente.id).precio, 250); // el que ya existía no se toca
-  const por = (d) => todos.find((x) => x.descripcion === d);
-  assert.deepEqual([por('Desengrasante universal').unidad, por('Servilletas').unidad, por('Servilletas').precio, por('Servilletas').tipo_iva], ['l.', 'ud.', 0, 21]);
-  productos.borrar(db, por('Servilletas').id);
-  productos.sembrar(db);
-  assert.equal(productos.listar(db).length, total - 1); // no reaparece
+  const { ajustes } = require('../src/config').obtener(db);
+  assert.equal(productos.listar(db).length + clientes.listar(db).length, 0);
+  assert.deepEqual([ajustes.diseno_pdf.aviso, ajustes.diseno_pdf.pie, ajustes.plantilla_albaran], ['', '', { columnas: [[], []] }]);
+});
+
+test('las búsquedas no distinguen tildes ni mayúsculas, y los productos se buscan también por código', () => {
+  const db = abrir();
+  clientes.guardar(db, { nombre: 'CAFETERÍA Núñez', nif: '12345678Z' });
+  productos.guardar(db, { descripcion: 'Lejía', precio: 250, codigo: 'QX-7' });
+  for (const texto of ['cafeteria', 'Cafetería', 'NUÑEZ', 'nunez']) assert.equal(clientes.listar(db, { texto }).length, 1, texto);
+  for (const texto of ['lejia', 'LEJÍA', 'qx-7']) assert.equal(productos.listar(db, { texto }).length, 1, texto);
+  assert.throws(() => clientes.guardar(db, { nombre: 'X', email: 'a@x.es;b@x.es' }), /solo se admite uno/);
+});
+
+test('importar un CSV de Excel en Windows-1252 conserva tildes y eñes', async () => {
+  const db = abrir();
+  const ruta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'facto-csv-')), 'c.csv');
+  fs.writeFileSync(ruta, Buffer.from('Nombre;NIF;Dirección;Población\r\nPeñalver Muñoz;12345678Z;Calle Ávila 1;Cádiz\r\n', 'latin1'));
+  assert.equal((await importarClientes(db, ruta)).importados, 1);
+  const [c] = clientes.listar(db);
+  assert.deepEqual([c.nombre, c.direccion, c.poblacion], ['Peñalver Muñoz', 'Calle Ávila 1', 'Cádiz']);
 });
 
 test('importar xlsx: válidas, NIF inválido, sin nombre y duplicados', async () => {

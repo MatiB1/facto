@@ -12,16 +12,16 @@ function trimestre(hoy) {
   return { desde: `${anio}-${p(inicio)}-01`, hasta: `${anio}-${p(fin)}-${p(ultimoDia)}` };
 }
 
-// "Facturado" = total de facturas y rectificativas emitidas (las rectificativas restan).
+// "Facturado" = base sin IVA de facturas y rectificativas emitidas (las rectificativas restan).
 function resumen(db, { hoy = fechas.hoy() } = {}) {
   const sumar = (expr, desde, hasta) => db.prepare(`SELECT COALESCE(SUM(${expr}), 0) AS t FROM documentos
     WHERE tipo IN ('factura', 'rectificativa') AND estado = 'emitida' AND fecha_emision BETWEEN ? AND ?`).get(desde, hasta).t;
-  const facturado = (desde, hasta) => sumar('total', desde, hasta);
+  const facturado = (desde, hasta) => sumar('base', desde, hasta);
   const q = trimestre(hoy);
   const p = cobros.pendientes(db, { hoy });
   const anio = Number(hoy.slice(0, 4));
   // Últimos 12 meses, incluido el actual, con los meses sin facturas a 0.
-  const porMes = Object.fromEntries(db.prepare(`SELECT substr(fecha_emision, 1, 7) AS mes, SUM(total) AS total FROM documentos
+  const porMes = Object.fromEntries(db.prepare(`SELECT substr(fecha_emision, 1, 7) AS mes, SUM(base) AS total FROM documentos
     WHERE tipo IN ('factura', 'rectificativa') AND estado = 'emitida' AND fecha_emision >= ? GROUP BY mes`)
     .all(`${anio - 1}-01-01`).map((f) => [f.mes, f.total]));
   const meses = Array.from({ length: 12 }, (_, i) => {
@@ -44,10 +44,10 @@ function resumen(db, { hoy = fechas.hoy() } = {}) {
     iva_trimestre: sumar("CASE WHEN regimen = 'general' THEN cuota_iva ELSE 0 END + cuota_re", q.desde, q.hasta), // = cuota total devengada del 303
     meses,
     antiguedad: Object.fromEntries(antiguedad),
-    mejores_clientes: db.prepare(`SELECT COALESCE(json_extract(d.cliente_snapshot, '$.nombre'), c.nombre) AS nombre, SUM(d.total) AS total
+    mejores_clientes: db.prepare(`SELECT COALESCE(json_extract(d.cliente_snapshot, '$.nombre'), c.nombre) AS nombre, SUM(d.base) AS total
       FROM documentos d JOIN clientes c ON c.id = d.cliente_id
       WHERE d.tipo IN ('factura', 'rectificativa') AND d.estado = 'emitida' AND d.fecha_emision BETWEEN ? AND ?
-      GROUP BY d.cliente_id HAVING SUM(d.total) > 0 ORDER BY SUM(d.total) DESC LIMIT 5`).all(`${anio}-01-01`, hoy),
+      GROUP BY d.cliente_id HAVING SUM(d.base) > 0 ORDER BY SUM(d.base) DESC LIMIT 5`).all(`${anio}-01-01`, hoy),
     pendiente_cobro: p.total_pendiente,
     vencidas: { cantidad: p.facturas.filter((f) => f.estado_cobro === 'vencida').length, importe: p.total_vencido },
     envios_fallidos: mail.fallidos(db),

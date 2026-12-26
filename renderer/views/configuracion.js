@@ -1,10 +1,10 @@
-import { el, campo, campoArea, campoSelect, campoSegmentos, casilla, ancho, boton, confirmar, icono, intentar, notificar } from '../ui.js';
+import { el, aviso, campo, campoArea, campoSelect, campoSegmentos, casilla, ancho, boton, confirmar, intentar, notificar, num, tabla } from '../ui.js';
 import { formularioEmisor } from './emisor.js';
-import { seccionDiseno } from './diseno.js';
+import { seccionDiseno, seccionAlbaran } from './diseno.js';
 
 const TIPOS = [['factura', 'Facturas'], ['rectificativa', 'Rectificativas'], ['presupuesto', 'Presupuestos'], ['proforma', 'Proformas'], ['albaran', 'Albaranes']];
 const guardar = (texto = 'Guardar cambios') => el('div', { className: 'barra-acciones' }, el('button', { type: 'submit', 'data-variante': 'principal' }, texto));
-const seccion = (id, titulo, ...hijos) => el('section', { id, 'aria-labelledby': `t-${id}` }, el('h2', { id: `t-${id}` }, titulo), hijos);
+const seccion = (id, titulo, ...hijos) => el('section', { id, 'aria-labelledby': `t-${id}` }, el('h2', { id: `t-${id}`, className: 'visualmente-oculto' }, titulo), hijos); // el título ya está en la pestaña
 
 // Mismos marcadores que src/series.js; el resultado es solo un ejemplo (la validación del formato es del backend).
 const ejemploNumero = (formato, prefijo, ultimo) => {
@@ -12,34 +12,44 @@ const ejemploNumero = (formato, prefijo, ultimo) => {
   return formato.replace(/\{(PREFIJO|AAAA|AA|N:(\d))\}/g, (_, m, k) => (m === 'PREFIJO' ? prefijo : m === 'AAAA' ? año : m === 'AA' ? año.slice(2) : String(ultimo + 1).padStart(Number(k), '0')));
 };
 
-function formularioSerie(s) {
-  const mensajes = el('div');
-  const ejemplo = el('strong', {});
-  const f = el('form', { 'aria-label': `Serie ${s.prefijo}` },
-    el('fieldset', {}, el('legend', {}, `${s.prefijo} · ${TIPOS.find(([v]) => v === s.tipo)[1]} · ${s.nombre}`),
-      el('div', { className: 'rejilla-campos' },
-        ancho(campo('Formato', 'formato', { required: true, maxLength: 40, value: s.formato },
-          'Marcadores: {PREFIJO}, {AAAA} (año de 4 cifras), {AA} (año de 2 cifras) y {N:4} (contador, con las cifras que quieras). Hace falta el año y un solo contador.'), 'doble'),
-        campo('Último número usado', 'ultimo', { type: 'number', min: 0, step: 1, required: true, value: s.ultimo }, 'De este año. El siguiente será el que sigue.')),
-      el('p', {}, 'El siguiente número será ', ejemplo),
-      guardar('Guardar serie'), mensajes));
-  const pintar = () => { ejemplo.textContent = ejemploNumero(f.elements.formato.value, s.prefijo, Number(f.elements.ultimo.value) || 0); };
-  f.addEventListener('input', pintar);
-  f.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    if (await intentar(mensajes, () => window.api.series.actualizar(s.id, { formato: f.elements.formato.value, ultimo: Number(f.elements.ultimo.value) }))) notificar('Serie guardada.');
+// Todas las series en una tabla con un solo «Guardar», que envía únicamente las filas cambiadas.
+function tablaSeries(lista, mensajes, recargar) {
+  const filas = lista.map((s) => {
+    const entrada = (etiqueta, props) => el('input', { 'aria-label': `${etiqueta} de la serie ${s.prefijo}`, required: true, ...props });
+    const formato = entrada('Formato', { maxLength: 40, value: s.formato, 'aria-describedby': 'ayuda-formato' });
+    const ultimo = entrada('Último número', { type: 'number', min: 0, step: 1, value: s.ultimo, 'data-num': '' });
+    const siguiente = el('td', {}, s.siguiente);
+    const tipo = TIPOS.find(([v]) => v === s.tipo)[1];
+    const tr = el('tr', {}, el('td', {}, el('strong', {}, s.prefijo), ` ${s.nombre}`, s.nombre !== tipo && [el('br'), el('small', {}, tipo)]),
+      el('td', {}, formato), el('td', num, ultimo), siguiente);
+    tr.addEventListener('input', () => { siguiente.textContent = ejemploNumero(formato.value, s.prefijo, Number(ultimo.value) || 0); });
+    return { s, tr, formato, ultimo };
   });
-  pintar();
-  return f;
+  const form = el('form', { 'aria-label': 'Series de numeración', className: 'tabla-series' },
+    el('p', { className: 'ayuda', id: 'ayuda-formato' }, 'Formato: {PREFIJO}, {AAAA} o {AA} para el año y {N:4} para el contador (4 cifras). El último número es el de este año.'),
+    tabla(['Serie', 'Formato', ['Último', num], 'Siguiente'], filas.map((f) => f.tr), { libre: true }), guardar());
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const fallos = [];
+    const cambiadas = filas.filter((f) => f.formato.value !== f.s.formato || Number(f.ultimo.value) !== f.s.ultimo);
+    for (const { s, formato, ultimo } of cambiadas) {
+      try {
+        Object.assign(s, await window.api.series.actualizar(s.id, { formato: formato.value, ultimo: Number(ultimo.value) }));
+      } catch (e) { fallos.push(`${s.prefijo}: ${e.message}`); }
+    }
+    mensajes.replaceChildren(...fallos.map((f) => aviso('error', f)));
+    if (fallos.length) return;
+    notificar('Series guardadas.');
+    await recargar();
+  });
+  return form;
 }
 
 async function seccionSeries() {
   const zona = el('div');
+  const mensajesTabla = el('div');
   const mensajes = el('div');
-  const recargar = async () => {
-    const lista = await window.api.series.listar();
-    zona.replaceChildren(...lista.map(formularioSerie));
-  };
+  const recargar = async () => zona.replaceChildren(tablaSeries(await window.api.series.listar(), mensajesTabla, recargar));
   const form = el('form', { 'aria-label': 'Nueva serie' },
     el('div', { className: 'rejilla-campos' },
       campoSelect('Tipo de documento', 'tipo', TIPOS, 'factura'),
@@ -55,25 +65,48 @@ async function seccionSeries() {
     }
   });
   await recargar();
-  return seccion('series', 'Series de numeración', zona, el('details', {}, el('summary', {}, 'Crear una serie nueva'), el('div', {}, form)));
+  return seccion('series', 'Series', zona, mensajesTabla, el('details', {}, el('summary', {}, 'Nueva serie'), el('div', {}, form)));
 }
+
+// Servidores conocidos: [valor, texto, host]. Los dos van por el 587 con STARTTLS.
+const PROVEEDORES = [['gmail', 'Gmail', 'smtp.gmail.com'], ['outlook', 'Outlook', 'smtp-mail.outlook.com'], ['otro', 'Otro']];
+const PUERTOS = { starttls: '587', ssl: '465' };
 
 async function seccionCorreo({ ajustes }) {
   const smtp = await window.api.mail.obtenerSmtp();
   const mensajes = el('div');
+  // Un servidor conocido con sus valores estándar no enseña los datos técnicos.
+  const inicial = !smtp.host ? '' : PROVEEDORES.find(([, , h]) => h === smtp.host && smtp.port === 587 && smtp.seguridad === 'starttls')?.[0] ?? 'otro';
+  const proveedor = campoSegmentos('¿Con qué correo envías?', 'proveedor', PROVEEDORES, inicial);
+  proveedor.querySelectorAll('input').forEach((i) => { i.required = true; });
+  const servidor = el('div', {}, el('div', { className: 'rejilla-campos' },
+    ancho(campo('Servidor SMTP', 'host', { required: true, value: smtp.host }), 'doble'),
+    campo('Puerto', 'port', { type: 'number', min: 1, max: 65535, required: true, value: smtp.port })),
+  campoSegmentos('Seguridad', 'seguridad', [['starttls', 'STARTTLS (587)'], ['ssl', 'SSL/TLS (465)']], smtp.seguridad));
+  const ayudaPassword = el('span');
   const form = el('form', { 'aria-label': 'Servidor de correo' },
-    el('div', { className: 'nota', 'data-tipo': 'info' }, icono('info'), el('div', {}, el('p', {}, el('strong', {}, '¿Usas Gmail u Outlook?')),
-      el('p', {}, 'Necesitas una «contraseña de aplicación», no la contraseña normal. Se crea en la configuración de seguridad de tu cuenta.'))),
-    el('fieldset', {}, el('legend', {}, 'Servidor de correo (SMTP)'),
+    el('fieldset', {}, el('legend', {}, 'Cuenta de correo'),
+      proveedor, servidor,
       el('div', { className: 'rejilla-campos' },
-        ancho(campo('Servidor SMTP', 'host', { required: true, value: smtp.host }), 'doble'),
-        campo('Puerto', 'port', { type: 'number', min: 1, max: 65535, required: true, value: smtp.port })),
-      campoSegmentos('Seguridad', 'seguridad', [['starttls', 'STARTTLS (587)'], ['ssl', 'SSL/TLS (465)']], smtp.seguridad),
-      el('div', { className: 'rejilla-campos' },
-        campo('Usuario', 'usuario', { value: smtp.usuario, autocomplete: 'off' }),
-        campo('Contraseña', 'password', { type: 'password', autocomplete: 'new-password', placeholder: smtp.tiene_password ? '(sin cambios)' : '' }),
-        ancho(campo('Email del remitente', 'remitente', { type: 'email', required: true, value: smtp.remitente }), 'completo'))),
+        ancho(campo('Tu email', 'remitente', { type: 'email', required: true, value: smtp.remitente }), 'completo'),
+        campo('Usuario', 'usuario', { value: smtp.usuario, autocomplete: 'off' }, 'Suele ser el mismo email'),
+        campo('Contraseña', 'password', { type: 'password', autocomplete: 'new-password', placeholder: smtp.tiene_password ? '(sin cambios)' : '' }, ayudaPassword))),
     guardar('Guardar correo'));
+  const { host, port, seguridad, remitente, usuario } = form.elements;
+  const pintarServidor = () => {
+    const p = form.elements.proveedor.value;
+    servidor.hidden = p !== 'otro';
+    ayudaPassword.textContent = p === 'gmail' || p === 'outlook' ? 'Una «contraseña de aplicación», no la normal. Se crea en la seguridad de tu cuenta.' : '';
+  };
+  proveedor.addEventListener('change', () => {
+    const [, , conocido] = PROVEEDORES.find(([v]) => v === form.elements.proveedor.value);
+    if (conocido) { host.value = conocido; seguridad.value = 'starttls'; port.value = PUERTOS.starttls; }
+    pintarServidor();
+  });
+  // El puerto acompaña a la seguridad mientras sea uno de los dos estándar.
+  servidor.addEventListener('change', (ev) => { if (ev.target.name === 'seguridad' && Object.values(PUERTOS).includes(port.value)) port.value = PUERTOS[seguridad.value]; });
+  remitente.addEventListener('change', () => { if (!usuario.value) usuario.value = remitente.value; });
+  pintarServidor();
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (await intentar(mensajes, () => window.api.mail.guardarSmtp(Object.fromEntries(new FormData(form))))) notificar('Correo guardado.');
@@ -84,14 +117,14 @@ async function seccionCorreo({ ajustes }) {
       campo('Asunto', 'email_asunto', { required: true, value: ajustes.email_asunto }),
       campoArea('Mensaje', 'email_cuerpo', { rows: 6, value: ajustes.email_cuerpo }),
       el('div', { className: 'campo' }, el('span', { className: 'etiqueta-campo' }, 'Datos que puedes usar'),
-        el('ul', { className: 'variables' }, ['numero', 'cliente', 'total', 'vencimiento', 'emisor'].map((v) => el('li', {}, el('code', {}, `{${v}}`)))))),
+        el('ul', { className: 'variables' }, ['tipo', 'numero', 'cliente', 'total', 'vencimiento', 'emisor'].map((v) => el('li', {}, el('code', {}, `{${v}}`)))))),
     guardar('Guardar plantilla'));
   plantilla.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     if (await intentar(mensajes, () => window.api.config.guardarAjustes(Object.fromEntries(new FormData(plantilla))))) notificar('Plantilla guardada.');
   });
   return seccion('email', 'Email', form,
-    el('div', { className: 'barra-acciones' }, prueba, boton('Enviar email de prueba', { onclick: async () => {
+    el('div', { className: 'barra-acciones prueba-correo' }, prueba, boton('Enviar email de prueba', { onclick: async () => {
       if (await intentar(mensajes, () => window.api.mail.enviarPrueba(prueba.querySelector('input').value))) notificar('Email de prueba enviado.');
     } }, 'email')),
     mensajes, plantilla);
@@ -109,13 +142,13 @@ function seccionSistema({ ajustes }) {
     if (await intentar(mensajes, () => window.api.config.guardarAjustes({ tema: ev.target.value }))) notificar('Aspecto guardado.');
   });
   return seccion('sistema', 'Sistema', tema, check,
-    el('p', {}, 'Las facturas recurrentes se generan al abrir la app y cada hora mientras está abierta; con esta opción no se te pasa ninguna.'), mensajes);
+    el('p', {}, 'Así las facturas recurrentes se generan a su hora aunque no abras la app.'), mensajes);
 }
 
 function seccionCopias() {
   const mensajes = el('div');
   return seccion('copias', 'Copias de seguridad',
-    el('p', {}, 'Facto guarda una copia automática al cerrar (una al día, las 10 últimas) en la carpeta de datos de la aplicación.'),
+    el('p', {}, 'Facto guarda solo una copia al día en este ordenador, siempre con lo último, y conserva las 10 más recientes. Exporta una de vez en cuando a otro disco.'),
     el('div', { className: 'barra-acciones' },
       boton('Exportar copia', { onclick: async () => {
         let ruta;
@@ -141,7 +174,7 @@ export default {
       notificar('Cambios del emisor guardados.');
       diseno.alCambiarEmisor((await window.api.config.obtener()).emisor); // el logo puede haber cambiado
     });
-    const secciones = [seccion('emisor', 'Emisor', emisor), diseno, await seccionSeries(), await seccionCorreo(config), seccionSistema(config), seccionCopias()];
+    const secciones = [seccion('emisor', 'Emisor', emisor), diseno, seccion('albaran', 'Albarán', seccionAlbaran(config)), await seccionSeries(), await seccionCorreo(config), seccionSistema(config), seccionCopias()];
     // Pestañas: solo se ve la sección elegida. La URL lleva ?seccion=<id> (replaceState no dispara el enrutador):
     // así los botones del asistente abren una pestaña concreta y recargar mantiene la pestaña.
     const mostrar = (i) => {
@@ -153,7 +186,7 @@ export default {
     const enlaces = secciones.map((s, i) => el('a', { href: `#/configuracion?seccion=${s.id}`, 'aria-controls': s.id, onclick: (ev) => {
       ev.preventDefault();
       mostrar(i);
-    } }, s.querySelector('h2').textContent.replace('Series de numeración', 'Series').replace('Diseño de los documentos', 'Diseño')));
+    } }, s.querySelector('h2').textContent));
     contenedor.append(el('nav', { className: 'pestanas', 'aria-label': 'Secciones' }, enlaces), ...secciones);
     mostrar(Math.max(0, secciones.findIndex((s) => s.id === params?.get('seccion'))));
   },

@@ -17,8 +17,7 @@ async function importar(contenedor) {
         el('li', {}, 'Los productos que ya existen se actualizan. Los que no están en la lista no se tocan.'),
         el('li', {}, 'Si cambiaste a mano el IVA de un producto, se respeta.'),
         el('li', {}, 'Las facturas y albaranes ya hechos no cambian.')),
-      el('p', {}, 'Antes de importar verás un resumen y podrás cancelar.'),
-      el('p', { className: 'ayuda' }, 'Formatos: Excel (.xlsx) o LibreOffice (.ods)'),
+      el('p', { className: 'ayuda' }, 'Excel (.xlsx) o LibreOffice (.ods). Antes de importar verás un resumen.'),
       el('p', {}, boton('Elegir archivo', { 'data-variante': 'principal', onclick: elegir }, 'subir'))),
     error);
   const cargando = (texto) => rellenar(zona, el('div', { className: 'cargando', role: 'status', 'aria-live': 'polite' }, el('p', {}, texto), el('progress', {})));
@@ -34,7 +33,7 @@ async function importar(contenedor) {
     lista('Filas rechazadas', r.rechazadas, (d) => `Fila ${d.fila}: ${d.descripcion || '—'} — ${d.motivo}`),
     lista('Filas repetidas en el archivo', r.duplicados, (d) => `Fila ${d.fila}: ${d.descripcion}`),
     lista('Familias detectadas', r.familias, (f) => f),
-    r.sinPareja.length > 0 && aviso('atencion', 'Estos productos tienen precio 0 y no están en la lista; puedes borrarlos desde Productos.',
+    r.sinPareja.length > 0 && aviso('atencion', 'Estos productos tienen precio 0 y no están en la lista; puedes eliminarlos desde Productos.',
       el('ul', {}, r.sinPareja.map((p) => el('li', {}, el('a', { href: `#/productos/${p.id}` }, p.descripcion))))),
   ];
   const elegir = async () => {
@@ -75,17 +74,22 @@ const crud = vistaCrud({
     ['IVA', (p) => `${p.tipo_iva} %`],
   ],
   vacio: { tipo_iva: 21, unidad: 'ud.' },
+  ficha: {
+    grupos: ['Producto', 'Coste y proveedor'],
+    desplegables: ['Coste y proveedor'],
+    titulo: (p) => p.descripcion,
+  },
   campos: [
-    { nombre: 'descripcion', etiqueta: 'Descripción', requerido: true },
-    { nombre: 'codigo', etiqueta: 'Código (opcional)' },
-    { nombre: 'proveedor', etiqueta: 'Proveedor (opcional)' },
-    { nombre: 'familia', etiqueta: 'Familia (opcional)' },
-    { nombre: 'coste', etiqueta: 'Coste sin IVA (€, opcional)', tipo: 'euros' },
-    { nombre: 'margen_pct', etiqueta: 'Margen sobre el coste (%, opcional)', ayuda: 'Con coste y margen, el precio se calcula solo.', tipo: 'number', step: 'any' },
-    { nombre: 'precio', etiqueta: 'Precio unitario por defecto sin IVA (€)', ayuda: 'Se rellena solo al añadir el producto a albaranes y facturas.', tipo: 'euros', requerido: true },
-    { nombre: 'unidad', etiqueta: 'Unidad de medida', tipo: 'select', opciones: [['ud.', 'Unidades (ud.)'], ['l.', 'Litros (l.)'], ['kg', 'Kilos (kg)']] },
-    { nombre: 'envase', etiqueta: 'Envase (opcional)', ayuda: 'p. ej. Garrafa 3 l' },
-    { nombre: 'tipo_iva', etiqueta: 'IVA por defecto', tipo: 'select', opciones: [[21, '21 %'], [10, '10 %'], [4, '4 %']] },
+    { nombre: 'descripcion', etiqueta: 'Descripción', requerido: true, grupo: 'Producto', ancho: 'completo' },
+    { nombre: 'precio', etiqueta: 'Precio sin IVA (€)', tipo: 'euros', requerido: true, grupo: 'Producto' },
+    { nombre: 'tipo_iva', etiqueta: 'IVA', tipo: 'select', opciones: [[21, '21 %'], [10, '10 %'], [4, '4 %']], grupo: 'Producto' },
+    { nombre: 'unidad', etiqueta: 'Unidad', tipo: 'select', opciones: [['ud.', 'Unidades (ud.)'], ['l.', 'Litros (l.)'], ['kg', 'Kilos (kg)']], grupo: 'Producto' },
+    { nombre: 'coste', etiqueta: 'Coste sin IVA (€)', tipo: 'euros', grupo: 'Coste y proveedor' },
+    { nombre: 'margen_pct', etiqueta: 'Margen (%)', ayuda: 'Con coste y margen se calcula el precio.', tipo: 'number', step: 'any', grupo: 'Coste y proveedor' },
+    { nombre: 'codigo', etiqueta: 'Código', grupo: 'Coste y proveedor' },
+    { nombre: 'proveedor', etiqueta: 'Proveedor', grupo: 'Coste y proveedor' },
+    { nombre: 'familia', etiqueta: 'Familia', grupo: 'Coste y proveedor' },
+    { nombre: 'envase', etiqueta: 'Envase', ayuda: 'Por ejemplo, Garrafa 3 l', grupo: 'Coste y proveedor' },
   ],
   // Misma fórmula que la lista del proveedor; el precio sigue siendo editable a mano después.
   alCambiar(form, control) {
@@ -98,9 +102,9 @@ const crud = vistaCrud({
 });
 
 export default {
-  async render(contenedor, partes) {
+  async render(contenedor, partes, query) {
     if (partes[0] === 'importar') return importar(contenedor);
-    await crud.render(contenedor, partes);
+    await crud.render(contenedor, partes, query);
     if (partes[0] === undefined) accionesCabecera(contenedor).prepend(boton('Importar lista de precios', { href: '#/productos/importar' }, 'subir'));
   },
 };

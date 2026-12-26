@@ -14,5 +14,5 @@ export const vistas = {
   facturas: vistaDocumentos({ ruta: 'facturas', tipos: ['factura', 'rectificativa'], tipoNuevo: 'factura', nombre: 'factura', nuevo: 'Nueva factura' }),
   presupuestos: vistaDocumentos({ ruta: 'presupuestos', tipos: ['presupuesto'], tipoNuevo: 'presupuesto', nombre: 'presupuesto', nuevo: 'Nuevo presupuesto' }),
   albaranes: vistaDocumentos({ ruta: 'albaranes', tipos: ['albaran'], tipoNuevo: 'albaran', nombre: 'albarán', nuevo: 'Nuevo albarán' }),
-  proformas: vistaDocumentos({ ruta: 'proformas', tipos: ['proforma'], tipoNuevo: 'proforma', nombre: 'proforma', nuevo: 'Nueva proforma' }),
+  proformas: vistaDocumentos({ titulo: 'Proformas', ruta: 'proformas', tipos: ['proforma'], tipoNuevo: 'proforma', nombre: 'proforma', nuevo: 'Nueva proforma' }),
 };

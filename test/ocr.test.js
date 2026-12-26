@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { aNumero, aFecha, aNif, coincide, distancia, tintaEn, separadorDecimal, ajustarRobusto, aplicar, filasDe, COLUMNAS } = require('../src/ocr');
-const { PLANTILLA_ALBARAN_DEFECTO } = require('../src/config');
+const { PLANTILLA_ALBARAN } = require('../src/datos-antiguos');
 
 test('aNumero normaliza coma decimal, miles y confusiones típicas', () => {
   assert.equal(aNumero('13,90'), 13.9);
@@ -76,11 +76,11 @@ test('ajustarRobusto recupera giro y escala e ignora una ancla errónea', () => 
 });
 
 test('la plantilla por defecto cuadra con las filas impresas del formulario; otra distinta, no', () => {
-  assert.equal(filasDe(PLANTILLA_ALBARAN_DEFECTO, 0).length, COLUMNAS[0].yq.length - 1);
-  const derecha = filasDe(PLANTILLA_ALBARAN_DEFECTO, 1);
+  assert.equal(filasDe(PLANTILLA_ALBARAN, 0).length, COLUMNAS[0].yq.length - 1);
+  const derecha = filasDe(PLANTILLA_ALBARAN, 1);
   assert.equal(derecha.length, COLUMNAS[1].yq.length - 1);
   assert.equal(derecha.filter((f) => f.tipo === 'otro' || f.tipo === 'otros-cab').length, 11);
-  const corta = structuredClone(PLANTILLA_ALBARAN_DEFECTO);
+  const corta = structuredClone(PLANTILLA_ALBARAN);
   corta.columnas[0][0].productos.pop();
   assert.throws(() => filasDe(corta, 0), /no coincide con el formulario/);
 });

@@ -52,3 +52,23 @@ test('la migración 9 conserva líneas, cobros y registros de una factura emitid
   db.prepare("INSERT INTO productos (descripcion, precio, tipo_iva) VALUES ('P', 100, 21)").run();
   assert.deepEqual(db.prepare('SELECT unidad, envase FROM productos').get(), { unidad: 'ud.', envase: '' });
 });
+
+test('la migración 15 conserva el diseño y la rejilla a quien ya usaba Facto, y no añade nada a una instalación nueva', () => {
+  const Database = require('better-sqlite3');
+  const antiguos = require('../src/datos-antiguos');
+  const { migrar } = require('../src/db');
+  const v14 = (filas) => {
+    const db = new Database(':memory:');
+    for (const m of MIGRACIONES.slice(0, 14)) db.exec(m);
+    db.pragma('user_version = 14');
+    for (const [k, v] of Object.entries(filas)) db.prepare('INSERT INTO config VALUES (?, ?)').run(k, JSON.stringify(v));
+    migrar(db);
+    return Object.fromEntries(db.prepare('SELECT * FROM config').all().map((f) => [f.clave, JSON.parse(f.valor)]));
+  };
+  assert.deepEqual(v14({}), {});
+  assert.deepEqual(v14({ emisor: { nombre: 'JM' } }), { emisor: { nombre: 'JM' }, diseno_pdf: antiguos.DISENO, plantilla_albaran: antiguos.PLANTILLA_ALBARAN });
+  const propio = { plantilla: 'elegante', color: '#112233' }; // guardado antes de que existiera el aviso: se imprimía el de serie
+  const suya = { columnas: [[], []] };
+  const r = v14({ emisor: { nombre: 'JM' }, diseno_pdf: propio, plantilla_albaran: suya });
+  assert.deepEqual([r.diseno_pdf, r.plantilla_albaran], [{ ...propio, aviso: antiguos.AVISO }, suya]);
+});

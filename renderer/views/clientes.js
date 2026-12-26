@@ -5,6 +5,7 @@ import { insigniaEstado } from './documentos.js';
 
 const IRPF = [['', 'El de Configuración'], ...[0, 1, 7, 15, 19].map((n) => [n, `${n} %`])];
 const RUTA_DE = { factura: 'facturas', rectificativa: 'facturas', presupuesto: 'presupuestos', proforma: 'proformas', albaran: 'albaranes' };
+const mayuscula = (t) => t[0].toUpperCase() + t.slice(1);
 
 // Pantalla propia de importación: elegir archivo → importando → resultado (o error).
 async function importar(contenedor) {
@@ -47,12 +48,13 @@ async function importar(contenedor) {
 
 // «Sus documentos» en la ficha: los 5 últimos del cliente.
 async function documentosDe(id) {
-  const docs = (await window.api.documentos.listar({ cliente_id: id })).slice(0, 5);
+  const docs = await window.api.documentos.listar({ cliente_id: id });
+  const rutas = [...new Set(Object.values(RUTA_DE))].map((r) => [r, docs.filter((d) => RUTA_DE[d.tipo] === r).length]).filter(([, n]) => n);
   return el('aside', { 'aria-labelledby': 't-docs-cli' }, el('h2', { id: 't-docs-cli' }, 'Sus documentos'),
     docs.length
-      ? [tabla(['Documento', 'Fecha', ['Total', num], 'Estado'], docs.map((d) => el('tr', {},
-        el('td', {}, el('a', { href: `#/${RUTA_DE[d.tipo]}/${d.id}` }, d.numero ?? 'Borrador')), el('td', {}, aFecha(d.fecha_emision)), el('td', num, `${aEuros(d.total)} €`), el('td', {}, insigniaEstado(d)))), { libre: true }),
-      el('p', {}, boton('Ver todos sus documentos', { href: `#/facturas?cliente=${id}`, 'data-variante': 'sutil' }))]
+      ? [tabla(['Documento', ['Total', num], 'Estado'], docs.slice(0, 5).map((d) => el('tr', {},
+        el('td', {}, el('a', { href: `#/${RUTA_DE[d.tipo]}/${d.id}` }, d.numero ?? 'Borrador'), el('br'), el('small', {}, aFecha(d.fecha_emision))), el('td', num, `${aEuros(d.total)} €`), el('td', {}, insigniaEstado(d)))), { libre: true }),
+      el('div', { className: 'barra-acciones' }, rutas.map(([r, n]) => boton(`${mayuscula(r)} (${n})`, { href: `#/${r}?cliente=${id}`, 'data-variante': 'sutil', 'data-tamano': 'pequeno' })))]
       : vacio('factura', 'Todavía no hay documentos', null));
 }
 
@@ -84,11 +86,11 @@ async function localesDe(clienteId) {
       // Botones bajo el nombre: el lateral es estrecho y en otra columna se salían del panel.
       ? tabla(['Local'], lista.map((l) => el('tr', {},
         el('td', {}, el('strong', {}, l.nombre), [l.direccion, l.poblacion].some(Boolean) && [el('br'), el('small', {}, [l.direccion, l.poblacion].filter(Boolean).join(', '))],
-          el('br'), boton('Editar', { 'data-tamano': 'pequeno', onclick: () => abrir(l) }), ' ',
-          boton('Borrar', { 'data-variante': 'peligro', 'data-tamano': 'pequeno', onclick: async () => {
-            if (!(await confirmar({ titulo: '¿Borrar este local?', texto: `Se borrará «${l.nombre}». Los documentos ya hechos no cambian.`, aceptar: 'Sí, borrar', variante: 'peligro-principal' }))) return;
-            if (await intentar(mensajes, () => window.api.locales.borrar(l.id))) await pintar();
-          } }, 'papelera')))), { libre: true })
+          el('div', { className: 'barra-acciones' }, boton('Editar', { 'data-tamano': 'pequeno', onclick: () => abrir(l) }),
+            boton('Eliminar', { 'data-variante': 'peligro', 'data-tamano': 'pequeno', onclick: async () => {
+              if (!(await confirmar({ titulo: `¿Eliminar el local «${l.nombre}»?`, texto: 'Los documentos ya hechos no cambian.', aceptar: 'Eliminar', variante: 'peligro-principal' }))) return;
+              if (await intentar(mensajes, () => window.api.locales.borrar(l.id))) await pintar();
+            } }, 'papelera'))))), { libre: true })
       : el('div', { className: 'vacio', 'data-tamano': 'pequeno' }, el('p', {}, 'Si tiene varios establecimientos, añádelos para elegirlos como dirección de entrega.')));
   };
   dlg.form.addEventListener('submit', async (ev) => {
@@ -109,7 +111,7 @@ const crud = vistaCrud({
     grupos: ['Datos fiscales', 'Dirección', 'Contacto', 'Condiciones especiales'],
     desplegables: ['Condiciones especiales'],
     titulo: (c) => c.nombre,
-    acciones: (id) => boton('Nueva factura para este cliente', { href: `#/facturas/nuevo?cliente=${id}`, 'data-variante': 'principal' }, 'mas'),
+    acciones: (id) => boton('Nueva factura', { href: `#/facturas/nuevo?cliente=${id}`, 'data-variante': 'principal' }, 'mas'),
     lateral: async (id) => { const aside = await documentosDe(id); aside.append(await localesDe(id)); return aside; },
     errores: [[/NIF|identificaci/i, 'nif']],
   },
@@ -125,17 +127,17 @@ const crud = vistaCrud({
     { nombre: 'email', etiqueta: 'Email', grupo: 'Contacto' },
     { nombre: 'telefono', etiqueta: 'Teléfono', grupo: 'Contacto' },
     { nombre: 'recargo_equivalencia', etiqueta: 'Recargo de equivalencia', tipo: 'checkbox', grupo: 'Condiciones especiales', ancho: 'completo' },
-    { nombre: 'irpf_pct', etiqueta: 'Retención IRPF para este cliente', tipo: 'select', opciones: IRPF, grupo: 'Condiciones especiales' },
-    { nombre: 'dias_vencimiento', etiqueta: 'Días para pagar (vacío = los de Configuración)', tipo: 'number', min: 0, max: 365, grupo: 'Condiciones especiales' },
+    { nombre: 'irpf_pct', etiqueta: 'Retención IRPF', tipo: 'select', opciones: IRPF, grupo: 'Condiciones especiales' },
+    { nombre: 'dias_vencimiento', etiqueta: 'Días para pagar', ayuda: 'Vacío: los de Configuración', tipo: 'number', min: 0, max: 365, grupo: 'Condiciones especiales' },
     { nombre: 'notas', etiqueta: 'Notas internas', tipo: 'textarea', grupo: 'Condiciones especiales', ancho: 'completo' },
   ],
 });
 
 export default {
-  async render(contenedor, partes) {
+  async render(contenedor, partes, query) {
     if (partes[0] === 'importar') return importar(contenedor);
     // El botón de importar va en la cabecera del listado, junto a «Nuevo cliente».
-    await crud.render(contenedor, partes);
+    await crud.render(contenedor, partes, query);
     if (partes[0] === undefined) accionesCabecera(contenedor).prepend(boton('Importar desde Excel', { href: '#/clientes/importar' }, 'subir'));
   },
 };

@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 const ExcelJS = require('exceljs');
 const clientes = require('./clientes');
 
@@ -23,13 +24,23 @@ function textoCelda(v) {
   return String(v).trim();
 }
 
+// «CSV (delimitado por comas)» de Excel en español no es UTF-8 sino Windows-1252: sin esto se pierden tildes y eñes.
+function textoCsv(buffer) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('windows-1252').decode(buffer);
+  }
+}
+
 async function leerHoja(ruta) {
   const libro = new ExcelJS.Workbook();
   if (path.extname(ruta).toLowerCase() === '.csv') {
     // Excel en español guarda CSV con ';'; se detecta por la primera línea.
-    const primera = fs.readFileSync(ruta, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[0];
+    const texto = textoCsv(fs.readFileSync(ruta));
+    const primera = texto.split(/\r?\n/)[0];
     const delimiter = primera.split(';').length > primera.split(',').length ? ';' : ',';
-    await libro.csv.readFile(ruta, { parserOptions: { delimiter } });
+    await libro.csv.read(Readable.from([texto]), { parserOptions: { delimiter } });
   } else {
     await libro.xlsx.readFile(ruta);
   }

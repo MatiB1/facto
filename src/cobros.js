@@ -14,17 +14,20 @@ const SELECT_FACTURAS = `SELECT d.id, d.numero, d.fecha_emision, d.fecha_vencimi
 function estadoCobro({ total, cobrado, fecha_vencimiento, rectificadas = 0 }, hoy) {
   if (total === 0 && rectificadas > 0) return 'anulada'; // neto 0 por rectificativas: no cuenta como cobrada ni pendiente
   if (cobrado >= total) return 'cobrada';
+  if (fecha_vencimiento && fecha_vencimiento < hoy) return 'vencida'; // también si se cobró una parte
   if (cobrado > 0) return 'parcial';
-  if (fecha_vencimiento && fecha_vencimiento < hoy) return 'vencida';
   return 'pendiente';
 }
 
-const conEstado = (f, hoy) => ({ ...f, pendiente: Math.max(f.total - f.cobrado, 0), estado_cobro: estadoCobro(f, hoy) });
+const conEstado = (f, hoy) => ({ ...f, pendiente: Math.max(f.total - f.cobrado, 0), a_devolver: Math.max(f.cobrado - f.total, 0), estado_cobro: estadoCobro(f, hoy) });
 
 function resumen(db, documentoId, hoy = fechas.hoy()) {
   const f = db.prepare(`${SELECT_FACTURAS} AND d.id = ?`).get(documentoId);
   return f ? conEstado(f, hoy) : null;
 }
+
+// id -> estado de cobro de todas las facturas emitidas, en una sola consulta (para los listados).
+const estados = (db, hoy = fechas.hoy()) => new Map(db.prepare(SELECT_FACTURAS).all().map((f) => [f.id, estadoCobro(f, hoy)]));
 
 const listar = (db, documentoId) => db.prepare('SELECT id, fecha, importe, metodo, notas FROM cobros WHERE documento_id = ? ORDER BY fecha, id').all(documentoId);
 
@@ -64,4 +67,4 @@ function pendientes(db, { hoy = fechas.hoy() } = {}) {
   return { facturas: filas, total_pendiente: suma(filas), total_vencido: suma(vencidas) };
 }
 
-module.exports = { estadoCobro, resumen, listar, registrar, marcarCobrada, borrar, pendientes, METODOS };
+module.exports = { estadoCobro, estados, resumen, listar, registrar, marcarCobrada, borrar, pendientes, METODOS };

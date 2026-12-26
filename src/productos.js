@@ -1,4 +1,5 @@
-const { IVA, ajuste, leer, escribir } = require('./config');
+const { IVA } = require('./config');
+const { sinTildes } = require('./db');
 
 const UNIDADES = ['ud.', 'l.', 'kg'];
 
@@ -12,14 +13,14 @@ function validar(d) {
   };
   const errores = [];
   if (!p.descripcion) errores.push('La descripción es obligatoria.');
-  if (!Number.isInteger(p.precio)) errores.push('El precio debe ser un importe en céntimos.');
+  if (!Number.isInteger(p.precio)) errores.push('Escribe un precio válido, por ejemplo 12,50.');
   if (!IVA.includes(p.tipo_iva)) errores.push('El IVA debe ser 21, 10 o 4 %.');
   if (!UNIDADES.includes(p.unidad)) errores.push('La unidad debe ser ud., l. o kg.');
   if (p.envase.length > 100) errores.push('El envase admite 100 caracteres como máximo.');
   if (p.codigo.length > 50) errores.push('El código admite 50 caracteres como máximo.');
   if (p.proveedor.length > 100) errores.push('El proveedor admite 100 caracteres como máximo.');
   if (p.familia.length > 100) errores.push('La familia admite 100 caracteres como máximo.');
-  if (p.coste !== null && !(Number.isInteger(p.coste) && p.coste >= 0)) errores.push('El coste debe ser un importe en céntimos no negativo.');
+  if (p.coste !== null && !(Number.isInteger(p.coste) && p.coste >= 0)) errores.push('Escribe un coste válido, por ejemplo 12,50.');
   if (p.margen_pct !== null && !(Number.isFinite(p.margen_pct) && p.margen_pct >= 0 && p.margen_pct <= 1000)) errores.push('El margen debe estar entre 0 y 1000 %.');
   if (errores.length) throw new Error(errores.join(' '));
   return p;
@@ -28,7 +29,7 @@ function validar(d) {
 const SELECT = 'SELECT id, descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct FROM productos';
 
 const listar = (db, { texto = '' } = {}) =>
-  db.prepare(`${SELECT} WHERE descripcion LIKE ? ORDER BY descripcion`).all(`%${t(texto)}%`);
+  db.prepare(`${SELECT} WHERE sin_tildes(descripcion) LIKE @l OR sin_tildes(codigo) LIKE @l ORDER BY descripcion`).all({ l: `%${sinTildes(t(texto))}%` });
 
 const obtener = (db, id) => db.prepare(`${SELECT} WHERE id = ?`).get(id) ?? null;
 
@@ -46,17 +47,4 @@ function guardar(db, datos) {
 // Las líneas de documentos guardan su propia copia de la descripción y el precio, así que borrar es seguro.
 const borrar = (db, id) => { db.prepare('DELETE FROM productos WHERE id = ?').run(id); };
 
-// Una sola vez: los productos de la plantilla del albarán pasan a la tabla para poder editarlos (si se borran, no vuelven).
-function sembrar(db) {
-  if (leer(db, 'productos_sembrados')) return;
-  const existe = db.prepare('SELECT 1 FROM productos WHERE descripcion = ?');
-  const alta = db.prepare('INSERT INTO productos (descripcion, precio, tipo_iva, unidad) VALUES (?, 0, 21, ?)');
-  db.transaction(() => {
-    for (const fam of ajuste(db, 'plantilla_albaran').columnas.flat()) {
-      for (const nombre of fam.productos) if (!existe.get(nombre)) alta.run(nombre, fam.unidad === 'Litros' ? 'l.' : 'ud.');
-    }
-    escribir(db, 'productos_sembrados', true);
-  })();
-}
-
-module.exports = { sembrar, validar, listar, obtener, guardar, borrar };
+module.exports = { validar, listar, obtener, guardar, borrar };

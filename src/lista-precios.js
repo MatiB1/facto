@@ -114,9 +114,10 @@ const COMPARADOS = ['descripcion', 'codigo', 'proveedor', 'familia', 'envase', '
 
 // Emparejado con productos existentes; cada existente se usa una vez como mucho.
 const REGLAS = [
-  (p, e) => p.codigo !== '' && normal(e.codigo) === normal(p.codigo),
+  // El mismo código en otro proveedor es otro producto.
+  (p, e) => p.codigo !== '' && normal(e.codigo) === normal(p.codigo) && (e.proveedor === '' || normal(e.proveedor) === normal(p.proveedor)),
   (p, e) => normal(e.descripcion) === normal(p.descripcion) && normal(e.proveedor) === normal(p.proveedor),
-  // Adopta los productos creados a mano o sembrados con precio 0.
+  // Adopta los productos creados a mano.
   (p, e) => normal(e.descripcion) === normal(p.descripcion) && e.proveedor === '' && e.coste === null,
 ];
 

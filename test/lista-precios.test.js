@@ -7,6 +7,7 @@ const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const { abrir } = require('../src/db');
 const productos = require('../src/productos');
+const { PLANTILLA_ALBARAN } = require('../src/datos-antiguos');
 const { importarProductos, leerEnvase } = require('../src/lista-precios');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'facto-lista-'));
@@ -37,14 +38,14 @@ async function xlsx(ruta, netoJabon = 8.2) {
 
 test('lista de precios xlsx: análisis, familias, cálculo y emparejado', async () => {
   const db = abrir();
-  productos.sembrar(db);
+  for (const f of PLANTILLA_ALBARAN.columnas.flat()) for (const descripcion of f.productos) productos.guardar(db, { descripcion, precio: 0, unidad: f.unidad === 'Litros' ? 'l.' : 'ud.' });
   const antes = productos.listar(db);
   const servilletas = antes.find((p) => p.descripcion === 'Servilletas');
   const ruta = await xlsx(path.join(tmp(), 'lista.xlsx'));
 
   const r = await importarProductos(db, ruta);
   assert.equal(r.archivo, 'lista.xlsx');
-  assert.deepEqual([r.crear, r.actualizar, r.sinCambios], [2, 2, 0]); // el jabón y las servilletas sembrados se adoptan
+  assert.deepEqual([r.crear, r.actualizar, r.sinCambios], [2, 2, 0]); // el jabón y las servilletas creados a mano se adoptan
   assert.deepEqual(r.familias, ['PAPEL MECHA-HIGIENICO-TOALLAS', 'ARTICULOS VARIOS']);
   assert.deepEqual(r.rechazadas.map((x) => x.fila), [20, 23]);
   assert.match(r.rechazadas[0].motivo, /neto/);
@@ -147,4 +148,11 @@ test('productos: código, proveedor, familia, coste y margen', () => {
   assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 1, coste: -1 }), /coste/);
   assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 1, margen_pct: 1001 }), /margen/);
   assert.throws(() => productos.guardar(db, { descripcion: 'x', precio: 1, margen_pct: 'abc' }), /margen/);
+});
+
+test('el mismo código de otro proveedor no pisa el producto existente', async () => {
+  const db = abrir();
+  const mio = productos.guardar(db, { descripcion: 'Lejía 5 l', precio: 300, codigo: 'N º 91', proveedor: 'ACME' });
+  await importarProductos(db, await xlsx(path.join(tmp(), 'lista.xlsx')), { aplicar: true });
+  assert.equal(productos.obtener(db, mio.id).descripcion, 'Lejía 5 l');
 });

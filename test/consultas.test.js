@@ -45,13 +45,13 @@ const texto = (r) => r.frases.join(' ');
 
 test('pendiente_cobro: total, vencido y, con cliente, solo el suyo', () => {
   const d = datos();
-  // 121 + (242 − 50) + 363 = 676,00 en 3 facturas (f3 queda a cero con su rectificativa); vencido: solo f1
+  // 121 + (242 − 50) + 363 = 676,00 en 3 facturas (f3 queda a cero con su rectificativa); vencido: f1 y lo que queda de f2
   const r = run(d, 'pendiente_cobro');
-  assert.match(texto(r), /Te deben 676,00 € en 3 facturas; 121,00 € ya vencido \(1 factura\)/);
+  assert.match(texto(r), /Te deben 676,00 € en 3 facturas; 313,00 € ya vencido \(2 facturas\)/);
   assert.equal(r.filas[0].ruta, `#/facturas/${d.f1.id}`);
   assert.deepEqual(r.ir, [['Ir a Cobros', '#/cobros']]);
   const a = run(d, 'pendiente_cobro', { cliente_id: d.A.id });
-  assert.match(texto(a), /Empresa SL te debe 313,00 € en 2 facturas; 121,00 € ya vencido/);
+  assert.match(texto(a), /Empresa SL te debe 313,00 € en 2 facturas; 313,00 € ya vencido/);
   assert.deepEqual(a.ir, [['Ver sus facturas', `#/facturas?cliente=${d.A.id}`]]);
   cobros.marcarCobrada(d.db, d.f1.id, { fecha: HOY }, { hoy: HOY });
   cobros.marcarCobrada(d.db, d.f2.id, { fecha: HOY }, { hoy: HOY });
@@ -63,7 +63,7 @@ test('pendiente_cobro: total, vencido y, con cliente, solo el suyo', () => {
 test('vencidas: días de retraso y caso vacío', () => {
   const d = datos();
   const r = run(d, 'vencidas');
-  assert.match(texto(r), /Tienes 1 factura vencida, por 121,00 €/);
+  assert.match(texto(r), /Tienes 2 facturas vencidas, por 313,00 €/);
   assert.match(r.filas[0].detalle, /vencida hace 49 días/);
   const vacia = run(d, 'vencidas', { cliente_id: d.B.id });
   assert.equal(vacia.frases[0], 'No tienes facturas vencidas de Talleres Martín.');
@@ -83,11 +83,11 @@ test('facturado: con periodo resta las rectificativas; sin periodo, mes, trimest
   const d = datos();
   const r = run(d, 'facturado', { periodo: { desde: '2026-11-01', hasta: '2026-11-30' } });
   // noviembre: f3 121 + f4 363 − abono 121 = 363,00; 2 facturas y 1 rectificativa
-  assert.match(texto(r), /Has facturado 363,00 € \(2 facturas y 1 rectificativa restando\)/);
-  assert.match(texto(r), /Base: 300,00 €; IVA: 63,00 €\./);
-  assert.match(texto(run(d, 'facturado', { periodo: { desde: '2026-09-01', hasta: '2026-09-30' }, cliente_id: d.A.id })), /Has facturado a Empresa SL 121,00 € \(1 factura\)/);
+  assert.match(texto(r), /Has facturado 300,00 € sin IVA \(2 facturas y 1 rectificativa restando\)/);
+  assert.match(texto(r), /IVA: 63,00 €; total: 363,00 €\./);
+  assert.match(texto(run(d, 'facturado', { periodo: { desde: '2026-09-01', hasta: '2026-09-30' }, cliente_id: d.A.id })), /Has facturado a Empresa SL 100,00 € sin IVA \(1 factura\)/);
   assert.equal(run(d, 'facturado', { periodo: { desde: '2025-01-01', hasta: '2025-12-31' } }).vacio, true);
-  assert.match(texto(run(d, 'facturado')), /Este mes llevas facturado 363,00 €, este trimestre 605,00 € y este año 726,00 €\./);
+  assert.match(texto(run(d, 'facturado')), /Este mes llevas facturado 300,00 €, este trimestre 500,00 € y este año 600,00 €, sin IVA\./);
 });
 
 test('cobrado: suma por fecha de cobro y por cliente', () => {
@@ -116,7 +116,7 @@ test('mejores_clientes y mayores_deudores', () => {
   const d = datos();
   const m = run(d, 'mejores_clientes');
   // A: 121 + 242 = 363,00; B: 121 + 363 − 121 = 363,00. Empatan y gana el de id menor.
-  assert.match(m.frases[0], /Tu mejor cliente es Empresa SL, con 363,00 € facturados/);
+  assert.match(m.frases[0], /Tu mejor cliente es Empresa SL, con 300,00 € facturados sin IVA/);
   assert.equal(m.filas.length, 2);
   assert.equal(m.filas[0].ruta, `#/clientes/${d.A.id}`);
   const deu = run(d, 'mayores_deudores');
@@ -191,8 +191,8 @@ test('ficha_cliente y resumen_cliente', () => {
   assert.match(texto(f), /Email: taller@example\.com\. Teléfono: 600111222\./);
   assert.deepEqual(f.ir, [['Abrir la ficha', `#/clientes/${d.B.id}`]]);
   const r = run(d, 'resumen_cliente', { cliente_id: d.A.id });
-  assert.match(texto(r), /Con Empresa SL llevas 363,00 € facturados este año y 363,00 € en total\./);
-  assert.match(texto(r), /Te debe 313,00 €, de los que 121,00 € están vencidos\./);
+  assert.match(texto(r), /Con Empresa SL llevas 300,00 € facturados este año y 300,00 € en total, sin IVA\./);
+  assert.match(texto(r), /Te debe 313,00 €, de los que 313,00 € están vencidos\./);
   assert.match(texto(r), /Documentos emitidos: 2 facturas, 1 presupuesto, 1 albarán\./);
   assert.equal(r.filas.length, 4); // f1, f2, presupuesto y albarán
   assert.match(r.filas[0].ruta, /^#\/(facturas|presupuestos|albaranes)\/\d+$/);
@@ -225,8 +225,8 @@ test('ultima_copia, mis_datos y resumen_general', () => {
   assert.match(texto(run(d, 'mis_datos')), /Ana Pérez · 12345678Z/);
   assert.match(texto(run(d, 'mis_datos')), /IVA del 21 %, retención del 15 % y vencimiento a 30 días/);
   const g = run(d, 'resumen_general');
-  assert.match(g.frases[0], /Facturado: 363,00 € este mes, 605,00 € este trimestre y 726,00 € este año\./);
-  assert.match(g.frases[1], /Pendiente de cobro: 676,00 €, de los que 121,00 € están vencidos \(1 factura\)\./);
+  assert.match(g.frases[0], /Facturado: 300,00 € este mes, 500,00 € este trimestre y 600,00 € este año, sin IVA\./);
+  assert.match(g.frases[1], /Pendiente de cobro: 676,00 €, de los que 313,00 € están vencidos \(2 facturas\)\./);
 });
 
 test('falta y admite: slots requeridos y admitidos de cada consulta', () => {
@@ -252,11 +252,11 @@ test('contar: clientes, productos, documentos, recurrentes y el recuento general
   assert.equal(run(d, 'contar', { tipo: 'productos' }).frases[0], 'Tienes 2 productos.');
   assert.equal(run(entorno(), 'contar', { tipo: 'productos' }).vacio, true);
   const f = run(d, 'contar', { tipo: 'facturas' });
-  assert.equal(f.frases[0], 'Este año has emitido 4 facturas por 726,00 € (y 1 rectificativa restando).');
+  assert.equal(f.frases[0], 'Este año has emitido 4 facturas por 600,00 € sin IVA (y 1 rectificativa restando).');
   assert.equal(f.frases[1], 'Tienes 1 borrador sin emitir.');
   assert.deepEqual(f.ir, [['Ir a Facturas', '#/facturas']]);
-  assert.equal(run(d, 'contar', { tipo: 'facturas', cliente_id: d.A.id }).frases[0], 'Este año has emitido 2 facturas de Empresa SL por 363,00 €.');
-  assert.equal(run(d, 'contar', { tipo: 'facturas', periodo: { desde: '2025-01-01', hasta: '2025-12-31', etiqueta: 'en 2025' } }).frases[0], 'En 2025 has emitido 0 facturas por 0,00 €.');
+  assert.equal(run(d, 'contar', { tipo: 'facturas', cliente_id: d.A.id }).frases[0], 'Este año has emitido 2 facturas de Empresa SL por 300,00 € sin IVA.');
+  assert.equal(run(d, 'contar', { tipo: 'facturas', periodo: { desde: '2025-01-01', hasta: '2025-12-31', etiqueta: 'en 2025' } }).frases[0], 'En 2025 has emitido 0 facturas por 0,00 € sin IVA.');
   assert.equal(run(d, 'contar', { tipo: 'presupuestos' }).frases[0], 'Este año has emitido 2 presupuestos.');
   assert.equal(run(d, 'contar', { tipo: 'albaranes' }).frases[0], 'Este año has emitido 1 albarán.');
   assert.equal(run(d, 'contar', { tipo: 'proformas' }).vacio, true);
@@ -271,8 +271,8 @@ test('contar: clientes, productos, documentos, recurrentes y el recuento general
 test('facturado con contar pone el número delante', () => {
   const d = datos();
   const r = run(d, 'facturado', { periodo: { desde: '2026-11-01', hasta: '2026-11-30', etiqueta: 'este mes' }, contar: true });
-  assert.equal(r.frases[0], 'Este mes has emitido 2 facturas por 363,00 € (1 rectificativa restando).');
-  assert.match(run(d, 'facturado', { contar: true }).frases[0], /^Este año has emitido 4 facturas por 726,00 €/);
+  assert.equal(r.frases[0], 'Este mes has emitido 2 facturas por 300,00 € sin IVA (1 rectificativa restando).');
+  assert.match(run(d, 'facturado', { contar: true }).frases[0], /^Este año has emitido 4 facturas por 600,00 € sin IVA/);
 });
 
 test('por_facturar: agrupa por cliente albaranes, presupuestos aceptados, recurrentes y borradores', () => {

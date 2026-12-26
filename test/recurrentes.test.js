@@ -131,14 +131,14 @@ test('editar conserva la próxima fecha salvo que cambie el calendario; validaci
   const r = rec.guardar(e.db, datos(e));
   e.db.prepare("UPDATE recurrentes SET proxima_fecha = '2026-12-05' WHERE id = ?").run(r.id);
   assert.equal(rec.guardar(e.db, { ...datos(e), id: r.id, nombre: 'Otro nombre' }).proxima_fecha, '2026-12-05');
-  assert.equal(rec.guardar(e.db, { ...datos(e, { dia_del_mes: 20 }), id: r.id }).proxima_fecha, '2026-09-20');
+  assert.equal(rec.guardar(e.db, { ...datos(e, { dia_del_mes: 20 }), id: r.id }).proxima_fecha, '2026-12-20'); // conserva el mes: no vuelve a facturar lo ya generado
   const serieP = e.db.prepare("SELECT id FROM series WHERE tipo = 'presupuesto'").get().id;
   assert.throws(() => rec.guardar(e.db, datos(e, { serie_id: serieP })), /serie de facturas/);
   assert.throws(() => rec.guardar(e.db, datos(e, { dia_del_mes: 32 })), /día del mes/);
   assert.throws(() => rec.guardar(e.db, datos(e, { periodicidad: 'semanal' })), /Periodicidad/);
   assert.throws(() => rec.guardar(e.db, datos(e, { fecha_fin: '2026-01-01' })), /fecha de fin/);
-  assert.throws(() => rec.guardar(e.db, datos(e, { plantilla: { lineas: [] } })), /al menos una línea/);
-  assert.throws(() => rec.guardar(e.db, datos(e, { plantilla: { lineas: [{ descripcion: 'x', cantidad: 1, precio_unitario: 1.5, tipo_iva: 21 }] } })), /céntimos/);
+  assert.throws(() => rec.guardar(e.db, datos(e, { plantilla: { lineas: [] } })), /al menos un concepto/);
+  assert.throws(() => rec.guardar(e.db, datos(e, { plantilla: { lineas: [{ descripcion: 'x', cantidad: 1, precio_unitario: 1.5, tipo_iva: 21 }] } })), /precio válido/);
   rec.borrar(e.db, r.id);
   assert.equal(rec.listar(e.db).length, 0);
 });
@@ -166,4 +166,41 @@ test('inicio lista los borradores generados por recurrentes con su plantilla y c
   assert.deepEqual([lista[0].recurrente_nombre, lista[0].cliente_nombre, lista[0].total > 0], ['Mantenimiento web', 'Empresa SL', true]);
   documentos.borrar(e.db, lista[0].id);
   assert.deepEqual(require('../src/inicio').resumen(e.db, { hoy: '2026-11-28' }).borradores_recurrentes, []);
+});
+
+test('cambiar el día o el inicio de una recurrente en marcha no repite periodos ya facturados', async () => {
+  const e = entorno();
+  const r = rec.guardar(e.db, datos(e, { fecha_inicio: '2026-01-01', dia_del_mes: 1, modo: 'emitir' }));
+  assert.equal((await rec.ejecutar(e.db, deps, { hoy: '2026-09-10' })).generadas.length, 9);
+  assert.equal(rec.guardar(e.db, datos(e, { id: r.id, fecha_inicio: '2026-01-01', dia_del_mes: 5, modo: 'emitir' })).proxima_fecha, '2026-10-05');
+  assert.equal(rec.guardar(e.db, datos(e, { id: r.id, fecha_inicio: '2025-06-01', dia_del_mes: 5, modo: 'emitir' })).proxima_fecha, '2026-10-05');
+  assert.equal((await rec.ejecutar(e.db, deps, { hoy: '2026-09-10' })).generadas.length, 0);
+  assert.equal(rec.guardar(e.db, datos(e, { id: r.id, fecha_inicio: '2027-02-01', dia_del_mes: 5, modo: 'emitir' })).proxima_fecha, '2027-02-05'); // un inicio posterior sí manda
+  const nueva = rec.guardar(e.db, datos(e, { fecha_inicio: '2026-11-05' })); // sin estrenar: el calendario se recalcula entero
+  assert.equal(rec.guardar(e.db, datos(e, { id: nueva.id, fecha_inicio: '2026-10-01', dia_del_mes: 20 })).proxima_fecha, '2026-10-20');
+});
+
+test('reactivar salta los meses de la pausa, y «Generar ahora» no reactiva', async () => {
+  const e = entorno();
+  const r = rec.guardar(e.db, datos(e, { fecha_inicio: '2026-01-05' }));
+  await rec.ejecutar(e.db, deps, { hoy: '2026-02-10' });
+  rec.activar(e.db, r.id, false, { hoy: '2026-02-10' });
+  await rec.generarAhora(e.db, r.id, deps, { hoy: '2026-02-10' });
+  assert.equal(rec.obtener(e.db, r.id).activa, false);
+  assert.equal(rec.activar(e.db, r.id, true, { hoy: '2026-09-10' }).proxima_fecha, '2026-10-05');
+  assert.equal((await rec.ejecutar(e.db, deps, { hoy: '2026-09-10' })).generadas.length, 0);
+  rec.activar(e.db, r.id, false, { hoy: '2026-09-10' }); // lo mismo reactivando desde el editor
+  const editada = rec.guardar(e.db, datos(e, { id: r.id, fecha_inicio: '2026-01-05', activa: true }), { hoy: '2026-12-20' });
+  assert.equal(editada.proxima_fecha, '2027-01-05');
+});
+
+test('no se genera nada después de la fecha de fin aunque se ponga más tarde', async () => {
+  const e = entorno();
+  const r = rec.guardar(e.db, datos(e, { fecha_inicio: '2026-01-01', dia_del_mes: 1 }));
+  await rec.ejecutar(e.db, deps, { hoy: '2026-03-10' });
+  rec.guardar(e.db, datos(e, { id: r.id, fecha_inicio: '2026-01-01', dia_del_mes: 1, fecha_fin: '2026-03-31' }));
+  assert.equal((await rec.ejecutar(e.db, deps, { hoy: '2026-04-01' })).generadas.length, 0);
+  assert.equal(rec.obtener(e.db, r.id).activa, false);
+  assert.throws(() => rec.activar(e.db, r.id, true, { hoy: '2026-04-01' }), /Terminó el 31\/03\/2026/);
+  await assert.rejects(rec.generarAhora(e.db, r.id, deps, { hoy: '2026-04-01' }), /Terminó el/);
 });

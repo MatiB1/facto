@@ -76,38 +76,36 @@ test('formato de numeración: marcadores, validación y salida (el de por defect
 
 test('series.listar devuelve formato y último número del año; crear devuelve el formato por defecto', () => {
   const db = abrir();
-  assert.deepEqual(series.listar(db, { hoy: '2026-05-01' })[0], { id: 1, tipo: 'factura', prefijo: 'F', nombre: 'Facturas', formato: '{PREFIJO}{AAAA}-{N:4}', ultimo: 0 });
+  assert.deepEqual(series.listar(db, { hoy: '2026-05-01' })[0], { id: 1, tipo: 'factura', prefijo: 'F', nombre: 'Facturas', formato: '{PREFIJO}{AAAA}-{N:4}', ultimo: 0, siguiente: 'F2026-0001' });
   assert.equal(series.crear(db, { tipo: 'factura', prefijo: 'B', nombre: 'B' }).formato, '{PREFIJO}{AAAA}-{N:4}');
   const s = series.actualizar(db, 1, { formato: '{PREFIJO}{AA}-{N:3}', ultimo: '41' }, { hoy: '2026-05-01' });
   assert.deepEqual([s.formato, s.ultimo], ['{PREFIJO}{AA}-{N:3}', 41]);
 });
 
-test('un diseño guardado sin aviso sigue siendo válido al leerlo; el aviso se valida al guardar', () => {
+test('un diseño guardado sin algún campo sigue siendo válido al leerlo; el aviso se valida al guardar', () => {
   const db = abrir();
-  const { aviso, ...antiguo } = { ...config.DISENO_DEFECTO, plantilla: 'moderna', color: '#112233' };
-  assert.ok(aviso);
-  config.escribir(db, 'diseno_pdf', antiguo); // como lo dejó una versión anterior
+  const { aviso, ...antiguo } = { ...config.DISENO_DEFECTO, plantilla: 'elegante', color: '#112233' };
+  config.escribir(db, 'diseno_pdf', antiguo);
   const leido = config.obtener(db).ajustes.diseno_pdf;
-  assert.deepEqual(leido, { ...antiguo, aviso });
+  assert.deepEqual(leido, { ...antiguo, aviso: '' });
   assert.ok(config.disenoValido(leido));
   assert.equal(config.disenoValido(antiguo), false); // el diseño "en bruto" sin aviso no es válido: hay que completarlo al leer
-  assert.equal(config.obtener(abrir()).ajustes.diseno_pdf.plantilla, 'talonario');
+  assert.equal(config.obtener(abrir()).ajustes.diseno_pdf.plantilla, 'moderna');
   assert.ok(config.disenoValido(config.DISENO_DEFECTO));
   for (const mal of ['x'.repeat(501), 'a\n'.repeat(9), 5]) assert.throws(() => config.guardarAjustes(db, { diseno_pdf: { ...config.DISENO_DEFECTO, aviso: mal } }), /diseño/);
   assert.equal(config.guardarAjustes(db, { diseno_pdf: { ...config.DISENO_DEFECTO, aviso: 'a\n'.repeat(8) } }).diseno_pdf.aviso, 'a\n'.repeat(8));
 });
 
-test('plantilla_albaran: el valor por defecto es válido y las estructuras no válidas se rechazan con un mensaje claro', () => {
+test('plantilla_albaran: vacía por defecto, y las estructuras no válidas se rechazan con un mensaje claro', () => {
   const db = abrir();
   const def = config.PLANTILLA_ALBARAN_DEFECTO;
   assert.deepEqual(config.obtener(db).ajustes.plantilla_albaran, def);
-  assert.deepEqual(config.obtener(db).plantilla_albaran_defecto, def);
-  assert.equal(config.guardarAjustes(db, { plantilla_albaran: def }).plantilla_albaran.columnas.length, 2);
+  assert.deepEqual(config.guardarAjustes(db, { plantilla_albaran: def }).plantilla_albaran, { columnas: [[], []] });
   const fam = (extra = {}) => ({ titulo: 'Familia', unidad: 'Cantidad', productos: ['Uno'], ...extra });
   const con = (c1, c2 = [fam()]) => ({ columnas: [c1, c2] });
   const malos = [
     [null, /2 columnas/], [{}, /2 columnas/], [{ columnas: [[fam()]] }, /2 columnas/], [{ columnas: [[fam()], [fam()], [fam()]] }, /2 columnas/],
-    [con([]), /columna 1 necesita al menos una familia/], [con([fam({ titulo: ' ' })]), /Columna 1, familia 1: el título/],
+    [con('x'), /columna 1 no es válida/], [con([fam({ titulo: ' ' })]), /Columna 1, familia 1: el título/],
     [con([fam(), fam({ unidad: 'Kilos' })]), /Columna 1, familia 2 .*Litros o Cantidad/], [con([fam()], [fam({ productos: [] })]), /Columna 2, familia 1 .*al menos un producto/],
     [con([fam({ productos: ['Uno', ''] })]), /no pueden estar vacíos/], [con([fam({ productos: 'Uno' })]), /al menos un producto/],
     [con([fam({ productos: Array.from({ length: 45 }, (_, i) => `P${i}`) })]), /46 filas.*máximo es 45/],

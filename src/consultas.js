@@ -15,7 +15,7 @@ const fechas = require('./fechas');
 // El renderer solo lo pinta. `requiere`: slots obligatorios (un array = basta uno de ellos); `admite`: slots opcionales.
 const MAX_FILAS = 8;
 
-const euros = (c) => `${(c / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const euros = (c) => `${(c / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' })} €`;
 const aFecha = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -100,7 +100,7 @@ const CONSULTAS = {
       const ir = [['Libro de facturas', '#/informes/libro'], ...irFacturas(s, 'Ver sus facturas')];
       if (!s.periodo && !s.cliente_id && !s.contar) {
         const r = inicio.resumen(db, { hoy });
-        const frases = [`Este mes llevas facturado ${euros(r.facturado_mes)}, este trimestre ${euros(r.facturado_trimestre)} y este año ${euros(r.facturado_anio)}.`];
+        const frases = [`Este mes llevas facturado ${euros(r.facturado_mes)}, este trimestre ${euros(r.facturado_trimestre)} y este año ${euros(r.facturado_anio)}, sin IVA.`];
         if (r.facturado_anio_anterior > 0) {
           const pct = Math.round(((r.facturado_anio - r.facturado_anio_anterior) / r.facturado_anio_anterior) * 100);
           frases.push(`Respecto al mismo periodo del año pasado: ${pct >= 0 ? '+' : '−'}${Math.abs(pct)} %.`);
@@ -113,9 +113,9 @@ const CONSULTAS = {
       if (!t.facturas && !t.rectificativas) return resultado({ titulo: 'Facturado', frases: [`No has facturado nada${quien} en ese periodo.`], ir, periodo: p, vacio: true });
       const resta = t.rectificativas ? `${plural(t.rectificativas, 'rectificativa', 'rectificativas')} restando` : '';
       // «¿Cuántas facturas…?»: el número va delante.
-      const frases = [s.contar ? `${cap(p.etiqueta ?? 'en ese periodo')} has emitido ${plural(t.facturas, 'factura', 'facturas')}${quien} por ${euros(t.total)}${resta ? ` (${resta})` : ''}.`
-        : `Has facturado${quien} ${euros(t.total)} (${plural(t.facturas, 'factura', 'facturas')}${resta ? ` y ${resta}` : ''}).`,
-        `Base: ${euros(t.base)}; IVA: ${euros(t.iva)}${t.re ? `; recargo de equivalencia: ${euros(t.re)}` : ''}${t.retencion ? `; retención de IRPF: ${euros(t.retencion)}` : ''}.`];
+      const frases = [s.contar ? `${cap(p.etiqueta ?? 'en ese periodo')} has emitido ${plural(t.facturas, 'factura', 'facturas')}${quien} por ${euros(t.base)} sin IVA${resta ? ` (${resta})` : ''}.`
+        : `Has facturado${quien} ${euros(t.base)} sin IVA (${plural(t.facturas, 'factura', 'facturas')}${resta ? ` y ${resta}` : ''}).`,
+        `IVA: ${euros(t.iva)}${t.re ? `; recargo de equivalencia: ${euros(t.re)}` : ''}${t.retencion ? `; retención de IRPF: ${euros(t.retencion)}` : ''}; total: ${euros(t.total)}.`];
       return resultado({ titulo: 'Facturado', frases, ir, periodo: p });
     },
   },
@@ -161,13 +161,13 @@ const CONSULTAS = {
     requiere: [], admite: ['periodo'],
     ejecutar(db, s, { hoy }) {
       const p = s.periodo ?? anioActual(hoy);
-      const filas = db.prepare(`SELECT c.id, c.nombre, SUM(d.total) AS total FROM documentos d JOIN clientes c ON c.id = d.cliente_id
+      const filas = db.prepare(`SELECT c.id, c.nombre, SUM(d.base) AS total FROM documentos d JOIN clientes c ON c.id = d.cliente_id
         WHERE d.tipo IN ('factura', 'rectificativa') AND d.estado = 'emitida' AND d.fecha_emision BETWEEN ? AND ?
-        GROUP BY c.id HAVING SUM(d.total) > 0 ORDER BY SUM(d.total) DESC, c.id LIMIT 5`).all(p.desde, p.hasta);
+        GROUP BY c.id HAVING SUM(d.base) > 0 ORDER BY SUM(d.base) DESC, c.id LIMIT 5`).all(p.desde, p.hasta);
       const ir = [['Ir a Clientes', '#/clientes']];
       if (!filas.length) return resultado({ titulo: 'Mejores clientes', frases: ['No has facturado a nadie en ese periodo.'], ir, periodo: p, vacio: true });
       return resultado({
-        titulo: 'Mejores clientes', frases: [`Tu mejor cliente es ${filas[0].nombre}, con ${euros(filas[0].total)} facturados.`], ir, periodo: p,
+        titulo: 'Mejores clientes', frases: [`Tu mejor cliente es ${filas[0].nombre}, con ${euros(filas[0].total)} facturados sin IVA.`], ir, periodo: p,
         filas: filas.map((f) => ({ texto: f.nombre, detalle: euros(f.total), ruta: `#/clientes/${f.id}` })),
       });
     },
@@ -342,14 +342,14 @@ const CONSULTAS = {
     requiere: ['cliente_id'], admite: ['cliente_id'],
     ejecutar(db, s, { hoy }) {
       const c = clientesDb.obtener(db, s.cliente_id);
-      const anio = totales(db, anioActual(hoy), s).total;
-      const total = totales(db, { desde: '0000-01-01', hasta: '9999-12-31' }, s).total;
+      const anio = totales(db, anioActual(hoy), s).base;
+      const total = totales(db, { desde: '0000-01-01', hasta: '9999-12-31' }, s).base;
       const lista = pendientesDe(db, s, hoy);
       const vencidas = lista.filter((f) => f.estado_cobro === 'vencida');
       const cuantos = db.prepare("SELECT tipo, COUNT(*) AS n FROM documentos WHERE cliente_id = ? AND estado = 'emitida' GROUP BY tipo").all(s.cliente_id).sort((a, b) => Object.keys(NOMBRES).indexOf(a.tipo) - Object.keys(NOMBRES).indexOf(b.tipo));
       const recientes = db.prepare('SELECT id, tipo, numero, fecha_emision, total, estado FROM documentos WHERE cliente_id = ? ORDER BY fecha_emision DESC, id DESC LIMIT 5').all(s.cliente_id);
       const ultima = db.prepare("SELECT numero, fecha_emision FROM documentos WHERE cliente_id = ? AND tipo IN ('factura', 'rectificativa') AND estado = 'emitida' ORDER BY fecha_emision DESC, id DESC LIMIT 1").get(s.cliente_id);
-      const frases = [`Con ${c.nombre} llevas ${euros(anio)} facturados este año y ${euros(total)} en total.`,
+      const frases = [`Con ${c.nombre} llevas ${euros(anio)} facturados este año y ${euros(total)} en total, sin IVA.`,
         lista.length ? `Te debe ${euros(suma(lista))}${vencidas.length ? `, de los que ${euros(suma(vencidas))} están vencidos` : ''}.` : 'No te debe nada.',
         cuantos.length ? `Documentos emitidos: ${cuantos.map((x) => plural(x.n, ...NOMBRES[x.tipo])).join(', ')}.` : 'Todavía no hay documentos emitidos.'];
       if (ultima) frases.push(`Última factura: ${ultima.numero}, del ${aFecha(ultima.fecha_emision)}.`);
@@ -384,7 +384,7 @@ const CONSULTAS = {
       try { archivos = fs.readdirSync(deps.dirBackups); } catch { /* sin carpeta: aún no hay copias */ }
       const auto = archivos.filter((f) => /^facto-\d{4}-\d{2}-\d{2}\.facto-backup$/.test(f)).sort();
       const pre = archivos.some((f) => /^pre-restauracion-.*\.facto-backup$/.test(f));
-      if (!auto.length) return resultado({ titulo: 'Copias de seguridad', frases: ['Todavía no hay copias automáticas: Facto hace una al cerrar la aplicación, como mucho una al día.'], ir, vacio: true });
+      if (!auto.length) return resultado({ titulo: 'Copias de seguridad', frases: ['Todavía no hay copias automáticas: Facto guarda una al día mientras lo usas y al cerrarlo.'], ir, vacio: true });
       const frases = [`Tu última copia automática es del ${aFecha(auto[auto.length - 1].slice(6, 16))}. Tienes ${plural(auto.length, 'copia', 'copias')} guardadas.`];
       if (pre) frases.push('Hay también una copia de antes de restaurar, por si hubo que volver atrás.');
       return resultado({ titulo: 'Copias de seguridad', frases, ir });
@@ -408,7 +408,7 @@ const CONSULTAS = {
     requiere: [], admite: [],
     ejecutar(db, s, { hoy }) {
       const r = inicio.resumen(db, { hoy });
-      const frases = [`Facturado: ${euros(r.facturado_mes)} este mes, ${euros(r.facturado_trimestre)} este trimestre y ${euros(r.facturado_anio)} este año.`];
+      const frases = [`Facturado: ${euros(r.facturado_mes)} este mes, ${euros(r.facturado_trimestre)} este trimestre y ${euros(r.facturado_anio)} este año, sin IVA.`];
       if (r.facturado_anio_anterior > 0) {
         const pct = Math.round(((r.facturado_anio - r.facturado_anio_anterior) / r.facturado_anio_anterior) * 100);
         frases[0] += ` (${pct >= 0 ? '+' : '−'}${Math.abs(pct)} % respecto al mismo periodo del año pasado)`;
@@ -463,7 +463,7 @@ const CONSULTAS = {
         if (tipo === 'facturas') {
           const t = totales(db, p, s);
           hechos = t.facturas;
-          frases.push(`${et} has emitido ${plural(t.facturas, uno, varios)}${sufijoCliente(db, s)} por ${euros(t.total)}${t.rectificativas ? ` (y ${plural(t.rectificativas, 'rectificativa', 'rectificativas')} restando)` : ''}.`);
+          frases.push(`${et} has emitido ${plural(t.facturas, uno, varios)}${sufijoCliente(db, s)} por ${euros(t.base)} sin IVA${t.rectificativas ? ` (y ${plural(t.rectificativas, 'rectificativa', 'rectificativas')} restando)` : ''}.`);
         } else {
           hechos = emitidos(clave);
           frases.push(`${et} has emitido ${plural(hechos, uno, varios)}${sufijoCliente(db, s)}.`);

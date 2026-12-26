@@ -22,6 +22,20 @@ export function icono(nombre) {
   return svg;
 }
 
+// Cambios sin guardar: la pantalla registra una función que dice si los hay; app.js la consulta antes de cambiar de pantalla o cerrar y la olvida al salir.
+let hayCambios = null;
+export const vigilarCambios = (fn) => { hayCambios = fn; };
+export const cambiosSinGuardar = () => !!hayCambios?.();
+
+// Filtros de un listado: van en la URL y se recuerdan para que el enlace de vuelta de una ficha los conserve.
+export const rutaListado = (ruta) => `#/${ruta}${sessionStorage.getItem(`filtros-${ruta}`) ?? ''}`;
+export function guardarFiltros(ruta, form) {
+  if (location.hash.slice(2).split('?')[0] !== ruta) return; // ya se ha cambiado de pantalla
+  const q = new URLSearchParams([...new FormData(form)].filter(([, v]) => v)).toString();
+  sessionStorage.setItem(`filtros-${ruta}`, q && `?${q}`);
+  history.replaceState(null, '', rutaListado(ruta)); // no dispara hashchange: la pantalla no se recarga
+}
+
 // Mensaje flotante. Los de éxito se quitan solos a los 8 s; los de error, solo con «Cerrar».
 export function notificar(texto, tipo = 'exito') {
   const li = el('li', { role: tipo === 'error' ? 'alert' : 'status', 'data-tipo': tipo },
@@ -91,6 +105,10 @@ export const vacio = (nombreIcono, titulo, texto, ...acciones) =>
   el('div', { className: 'vacio' }, icono(nombreIcono), el('h2', {}, titulo), texto && el('p', {}, texto),
     acciones.length > 0 && el('div', { className: 'barra-acciones' }, acciones));
 
+// Pestañas de una sección (enlaces): lista de [id, texto, href].
+export const pestanas = (etiqueta, lista, actual) => el('nav', { className: 'pestanas', 'aria-label': etiqueta },
+  lista.map(([id, texto, href]) => el('a', { href, ...(id === actual && { 'aria-current': 'page' }) }, texto)));
+
 // Barra de acciones de la cabecera de la página (la crea app.js).
 export const accionesCabecera = (contenedor) => contenedor.querySelector('.cabecera-pagina > .barra-acciones');
 
@@ -111,12 +129,24 @@ document.addEventListener('toggle', (ev) => {
   const arriba = r.bottom + 6 + ul.offsetHeight > innerHeight && r.top - 6 - ul.offsetHeight > 0;
   Object.assign(ul.style, { position: 'fixed', right: `${innerWidth - r.right}px`, top: arriba ? 'auto' : `${r.bottom + 6}px`, bottom: arriba ? `${innerHeight - r.top + 6}px` : 'auto' });
 }, true);
+// Se cierra al pulsar fuera, al elegir una acción y con Escape.
+document.addEventListener('click', (ev) => { if (!ev.target.closest?.('.menu-acciones > summary')) cerrarMenus(); });
+document.addEventListener('keydown', (ev) => {
+  const abierto = ev.key === 'Escape' && document.querySelector('.menu-acciones[open]');
+  if (!abierto) return;
+  cerrarMenus();
+  abierto.querySelector('summary').focus();
+});
 // Al desplazar o redimensionar, la posición fija dejaría de coincidir con el botón.
 addEventListener('scroll', (ev) => { if (!ev.target.closest?.('.menu-acciones')) cerrarMenus(); }, true);
 addEventListener('resize', cerrarMenus);
 
 // Atributos para th/td numéricos: el('td', num, '1,00 €').
 export const num = { 'data-num': '' };
+// Celda o columna que se oculta cuando la tabla no tiene ancho suficiente.
+export const secundaria = { 'data-secundaria': '' };
+// Celda de texto largo: ocupa el ancho sobrante y se corta con «…»; el texto entero va en el title.
+export const celdaLarga = (texto) => el('td', { className: 'recortable', title: texto ?? '' }, texto);
 
 // Campo de búsqueda con icono (div.buscador dentro del .campo).
 export function campoBuscador(etiqueta, nombre, placeholder, props = {}, ayuda) {
@@ -128,28 +158,59 @@ export function campoBuscador(etiqueta, nombre, placeholder, props = {}, ayuda) 
   return c;
 }
 
-// form.filtros: recarga al cambiar cualquier control; «Quitar filtros» lo vacía (form.vaciar) y recarga.
+// form.filtros: recarga 200 ms después del último cambio; «Quitar filtros» (solo visible si hay alguno) lo vacía (form.vaciar) y recarga.
 export function filtros(campos, recargar) {
-  const form = el('form', { className: 'filtros', role: 'search', 'aria-label': 'Filtrar' }, campos,
-    el('button', { type: 'button', 'data-variante': 'sutil', onclick: () => { form.vaciar(); recargar(); } }, 'Quitar filtros'));
+  let espera;
+  const quitar = el('button', { type: 'button', 'data-variante': 'sutil', onclick: () => { form.vaciar(); recargar(); } }, 'Quitar filtros');
+  const form = el('form', { className: 'filtros', role: 'search', 'aria-label': 'Filtrar' }, campos, quitar);
+  const ajustar = () => { quitar.hidden = ![...form.elements].some((c) => c.name && c.value); };
   // reset() volvería al valor inicial (p. ej. un cliente preseleccionado); aquí se vacía de verdad.
-  form.vaciar = () => { for (const c of form.elements) if (c.name) c.value = ''; };
-  form.addEventListener('input', recargar);
+  form.vaciar = () => {
+    clearTimeout(espera);
+    for (const c of form.elements) if (c.name) c.value = '';
+    ajustar();
+  };
+  ajustar();
+  form.addEventListener('input', () => {
+    ajustar();
+    clearTimeout(espera);
+    espera = setTimeout(() => form.isConnected && recargar(), 200);
+  });
   form.addEventListener('submit', (ev) => ev.preventDefault());
   return form;
 }
 
 // Tabla de listado en div.tabla-listado. cabeceras: 'Texto' | ['Texto', num] | null (columna de acciones).
+// filas: nodos <tr>, o funciones que los crean (listas largas). Se pintan de 200 en 200 con «Mostrar más».
+const MAX_FILAS = 200;
 export function tabla(cabeceras, filas, { caption, libre, pie, clase } = {}) {
   const th = (c) => (c === null
     ? el('th', { scope: 'col', 'data-acciones': '' }, el('span', { className: 'visualmente-oculto' }, 'Acciones'))
     : el('th', { scope: 'col', ...(Array.isArray(c) ? c[1] : {}) }, Array.isArray(c) ? c[0] : c));
-  return el('div', { className: 'tabla-listado', ...(libre && { 'data-altura': 'libre' }) },
+  const quedan = filas.slice();
+  const tbody = el('tbody');
+  const mas = el('button', { type: 'button', className: 'mostrar-mas', 'data-variante': 'sutil', onclick: () => anadir() });
+  const anadir = () => {
+    tbody.append(...quedan.splice(0, MAX_FILAS).filter(Boolean).map((f) => (typeof f === 'function' ? f() : f)));
+    mas.textContent = `Mostrar más (quedan ${quedan.length})`;
+    if (!quedan.length) mas.remove();
+  };
+  const caja = el('div', { className: 'tabla-listado', ...(libre && { 'data-altura': 'libre' }) },
     el('table', clase ? { className: clase } : {},
       caption && el('caption', {}, caption),
       el('thead', {}, el('tr', {}, cabeceras.map(th))),
-      el('tbody', {}, filas),
-      pie));
+      tbody,
+      pie),
+    mas);
+  anadir();
+  return caja;
+}
+
+// Repite la carga de un listado sin perder la posición de desplazamiento de su tabla.
+export async function conservarScroll(zona, recargar) {
+  const y = zona.querySelector('.tabla-listado')?.scrollTop ?? 0;
+  await recargar();
+  zona.querySelector('.tabla-listado')?.scrollTo(0, y);
 }
 
 // <dialog> con la estructura del diseño: header (título, subtítulo, cerrar) + cuerpo + footer.
@@ -187,7 +248,8 @@ export async function cargarEn(zona, carga, pintar, textoCarga = 'Cargando…') 
   const espera = setTimeout(() => vigente() && rellenar(zona, el('div', { className: 'cargando', role: 'status', 'aria-live': 'polite' }, textoCarga)), 300);
   try {
     const datos = await carga();
-    if (vigente()) pintar(datos);
+    clearTimeout(espera);
+    if (vigente()) await pintar(datos);
   } catch (e) {
     if (vigente()) {
       rellenar(zona, el('div', { className: 'error', role: 'alert' },

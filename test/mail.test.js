@@ -59,14 +59,18 @@ test('un envío fallido queda registrado, sale en Inicio y se puede reintentar',
   const { db, f } = conFactura();
   const datos = { documento_id: f.id, destinatario: 'cliente@example.com', asunto: 'Tu factura', cuerpo: 'Hola' };
   await assert.rejects(mail.enviar(db, datos, { cifrado, generarPdf, ...transporte({ falla: 'Invalid login: 535 contraseña incorrecta' }) }), /No se pudo enviar.*535/);
-  assert.deepEqual(mail.fallidos(db).map((e) => [e.numero, e.destinatario, e.error]), [['F2026-0001', 'cliente@example.com', 'Invalid login: 535 contraseña incorrecta']]);
+  assert.deepEqual(mail.fallidos(db).map((e) => [e.numero, e.destinatario]), [['F2026-0001', 'cliente@example.com']]);
+  assert.match(mail.fallidos(db)[0].error, /rechazado el usuario o la contraseña.*\(Invalid login: 535 contraseña incorrecta\)/); // qué hacer y, detrás, el texto técnico
   assert.equal(inicio.resumen(db, { hoy: '2026-11-28' }).envios_fallidos.length, 1);
+
+  await assert.rejects(mail.reintentar(db, mail.fallidos(db)[0].id, { cifrado, generarPdf, ...transporte({ falla: 'otra vez' }) }));
+  assert.equal(mail.fallidos(db).length, 1); // reintentar sin éxito no duplica el aviso
 
   const t = transporte();
   await mail.reintentar(db, mail.fallidos(db)[0].id, { cifrado, generarPdf, ...t });
   assert.equal(t.enviados[0].subject, 'Tu factura');
   assert.deepEqual(mail.fallidos(db), []);
-  assert.deepEqual(mail.historial(db, f.id).map((e) => e.estado), ['ok', 'error']);
+  assert.deepEqual(mail.historial(db, f.id).map((e) => e.estado), ['ok', 'error', 'error']);
 });
 
 test('validaciones de envío: destinatario, asunto, borradores y SMTP sin configurar', async () => {
@@ -80,7 +84,7 @@ test('validaciones de envío: destinatario, asunto, borradores y SMTP sin config
   assert.equal(deps.enviados.length, 0);
   const sinSmtp = entorno();
   const f2 = documentos.emitir(sinSmtp.db, sinSmtp.borrador('2026-11-01').id, { hoy: '2030-01-01' });
-  await assert.rejects(mail.enviar(sinSmtp.db, { documento_id: f2.id, destinatario: 'a@example.com', asunto: 'x' }, { cifrado, generarPdf }), /Configura primero el servidor/);
+  await assert.rejects(mail.enviar(sinSmtp.db, { documento_id: f2.id, destinatario: 'a@example.com', asunto: 'x' }, { cifrado, generarPdf }), /Configura primero tu correo/);
   assert.equal(mail.fallidos(sinSmtp.db).length, 1);
 });
 
@@ -91,4 +95,17 @@ test('email de prueba', async () => {
   assert.equal(t.enviados[0].subject, 'Prueba de Facto');
   await assert.rejects(mail.enviarPrueba(db, 'ana@example.com', { cifrado, ...transporte({ falla: 'ECONNREFUSED' }) }), /prueba.*ECONNREFUSED/);
   await assert.rejects(mail.enviarPrueba(db, 'mal', { cifrado }), /destinatario/);
+});
+
+test('recordatorio de pago: importe pendiente y vencimiento; sin nada pendiente no se prepara', () => {
+  const { db, emitir } = entorno();
+  const f = emitir('2026-11-01', { irpf_pct: 0 }); // 121,00 €
+  const cobros = require('../src/cobros');
+  cobros.registrar(db, { documento_id: f.id, fecha: '2026-11-02', importe: 2100, metodo: 'bizum' }, { hoy: '2026-11-02' });
+  const p = mail.preparar(db, f.id, 'recordatorio');
+  assert.equal(p.asunto, 'Recordatorio de pago: Factura F2026-0001');
+  assert.match(p.cuerpo, /vencimiento el 01\/12\/2026, tiene pendiente de pago 100,00 €/);
+  assert.equal(mail.preparar(db, f.id).asunto, 'Factura F2026-0001 de Ana Pérez');
+  cobros.marcarCobrada(db, f.id, { fecha: '2026-11-03' }, { hoy: '2026-11-03' });
+  assert.throws(() => mail.preparar(db, f.id, 'recordatorio'), /nada pendiente/);
 });

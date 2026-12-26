@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const config = require('./config');
 const documentos = require('./documentos');
+const cobros = require('./cobros');
 const pdf = require('./pdf');
 const { fechaHoraHuso } = require('./verifactu');
 
@@ -40,7 +41,7 @@ function guardarSmtp(db, datos, cifrado) {
 
 function crearTransporte(db, cifrado) {
   const s = obtenerSmtp(db);
-  if (!s.host) throw new Error('Configura primero el servidor de correo (SMTP).');
+  if (!s.host) throw new Error('Configura primero tu correo en Configuración → Email.');
   const cifrada = config.leer(db, 'smtp_password');
   return nodemailer.createTransport({
     host: s.host, port: s.port, secure: s.seguridad === 'ssl', requireTLS: s.seguridad === 'starttls',
@@ -51,10 +52,12 @@ function crearTransporte(db, cifrado) {
 
 const transporte = (db, deps) => (deps.crearTransporte ?? crearTransporte)(db, deps.cifrado);
 
-// Variables: {numero} {cliente} {total} {vencimiento} {emisor}; las desconocidas se dejan tal cual.
+const TIPOS_DOC = { factura: 'Factura', rectificativa: 'Factura rectificativa', presupuesto: 'Presupuesto', proforma: 'Factura proforma', albaran: 'Albarán' };
+
+// Variables: {tipo} {numero} {cliente} {total} {vencimiento} {emisor}; las desconocidas se dejan tal cual.
 function rellenarPlantilla(texto, doc) {
   const v = {
-    numero: doc.numero, cliente: doc.cliente_snapshot.nombre, total: pdf.euros(doc.total),
+    tipo: TIPOS_DOC[doc.tipo], numero: doc.numero, cliente: doc.cliente_snapshot.nombre, total: pdf.euros(doc.total),
     vencimiento: pdf.fecha(doc.fecha_vencimiento), emisor: doc.emisor_snapshot.nombre,
   };
   return texto.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
@@ -66,11 +69,35 @@ function emitido(db, id) {
   return doc;
 }
 
-// Valores iniciales del diálogo "Enviar por email".
-function preparar(db, documentoId) {
+const RECORDATORIO = {
+  asunto: 'Recordatorio de pago: {tipo} {numero}',
+  cuerpo: 'Hola {cliente},\n\nTe recuerdo que la factura {numero}, con vencimiento el {vencimiento}, tiene pendiente de pago {pendiente}. Te la adjunto de nuevo.\n\nSi ya la has pagado, no tengas en cuenta este mensaje.\n\nUn saludo,\n{emisor}',
+};
+
+// Valores iniciales del diálogo "Enviar por email". modo 'recordatorio': texto para reclamar lo pendiente de una factura.
+function preparar(db, documentoId, modo) {
   const doc = emitido(db, documentoId);
+  if (modo === 'recordatorio') {
+    const r = cobros.resumen(db, documentoId);
+    if (!r?.pendiente) throw new Error('Esta factura no tiene nada pendiente de cobro.');
+    const rellenar = (x) => rellenarPlantilla(x.replace('{pendiente}', pdf.euros(r.pendiente)), doc);
+    return { destinatario: doc.cliente_snapshot.email, asunto: rellenar(RECORDATORIO.asunto), cuerpo: rellenar(RECORDATORIO.cuerpo) };
+  }
   const { email_asunto, email_cuerpo } = config.obtener(db).ajustes;
   return { destinatario: doc.cliente_snapshot.email, asunto: rellenarPlantilla(email_asunto, doc), cuerpo: rellenarPlantilla(email_cuerpo, doc) };
+}
+
+// Los fallos habituales, en claro y con qué hacer; el texto técnico va detrás para poder consultarlo.
+const CAUSAS = [
+  [/EAUTH|\b53[45]\b|invalid login|authentication/i, 'El servidor ha rechazado el usuario o la contraseña. Revísalos en Configuración → Email (Gmail y Outlook piden una contraseña de aplicación).'],
+  [/ENOTFOUND|EDNS|EAI_AGAIN/i, 'No se encuentra el servidor de correo. Comprueba tu conexión a internet y el servidor en Configuración → Email.'],
+  [/ETIMEDOUT|ECONNREFUSED|ECONNECTION|ESOCKET|timeout/i, 'El servidor de correo no responde. Comprueba tu conexión, el puerto y la seguridad en Configuración → Email.'],
+  [/EENVELOPE|\b55[0-4]\b/i, 'El servidor ha rechazado la dirección del destinatario.'],
+];
+function causa(e) {
+  const tecnico = `${e.code ?? ''} ${e.message}`.trim();
+  const clara = CAUSAS.find(([re]) => re.test(tecnico))?.[1];
+  return clara ? `${clara} (${tecnico})` : e.message;
 }
 
 const registrarEnvio = (db, e) => db.prepare(`INSERT INTO envios (documento_id, fecha, destinatario, asunto, cuerpo, estado, error)
@@ -90,7 +117,7 @@ async function enviar(db, { documento_id, destinatario, asunto, cuerpo }, deps) 
       attachments: [{ filename: pdf.nombreArchivo(db, documento_id), content: await deps.generarPdf(documento_id), contentType: 'application/pdf' }],
     });
   } catch (e) {
-    error = e.message;
+    error = causa(e);
   }
   registrarEnvio(db, { documento_id, destinatario, asunto, cuerpo, estado: error ? 'error' : 'ok', error });
   if (error) throw new Error(`No se pudo enviar el email: ${error}`);
@@ -110,7 +137,7 @@ async function enviarPrueba(db, destinatario, deps) {
   try {
     await transporte(db, deps).sendMail({ from: smtp.remitente, to: destinatario, subject: 'Prueba de Facto', text: 'Si lees esto, el envío de correo funciona.' });
   } catch (e) {
-    throw new Error(`No se pudo enviar el email de prueba: ${e.message}`);
+    throw new Error(`No se pudo enviar el email de prueba: ${causa(e)}`);
   }
 }
 
@@ -124,10 +151,10 @@ async function enviarAutomatico(db, documentoId, deps) {
   await enviar(db, { documento_id: documentoId, ...p }, deps).catch(() => {});
 }
 
-// Fallidos: sin ningún envío posterior correcto de ese documento.
+// Fallidos: documentos cuyo último envío falló (una fila por documento, aunque se haya reintentado varias veces).
 const fallidos = (db) => db.prepare(`SELECT e.id, e.documento_id, d.numero, e.destinatario, e.fecha, e.error FROM envios e
   JOIN documentos d ON d.id = e.documento_id
-  WHERE e.estado = 'error' AND NOT EXISTS (SELECT 1 FROM envios o WHERE o.documento_id = e.documento_id AND o.estado = 'ok' AND o.id > e.id)
+  WHERE e.estado = 'error' AND NOT EXISTS (SELECT 1 FROM envios o WHERE o.documento_id = e.documento_id AND o.id > e.id)
   ORDER BY e.id DESC`).all();
 
 const historial = (db, documentoId) => db.prepare('SELECT id, fecha, destinatario, estado, error FROM envios WHERE documento_id = ? ORDER BY id DESC').all(documentoId);

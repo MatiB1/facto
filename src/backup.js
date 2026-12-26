@@ -65,13 +65,16 @@ function podar(dir, patron) {
   for (const f of archivosDe(dir, patron).slice(CONSERVAR)) fs.rmSync(path.join(dir, f), { force: true });
 }
 
-// Copia al cerrar la app: como mucho una al día; se conservan las 10 últimas.
+// Copia al arrancar, cada hora y al cerrar. Hay una por día, siempre la más reciente; se conservan las 10 últimas.
+// Se escribe aparte y se renombra: un corte a medias no estropea la copia buena que ya hubiera.
 async function copiaAutomatica(db, dir, { hoy = fechas.hoy() } = {}) {
   if (!db.open) return null;
   const destino = path.join(dir, `facto-${hoy}${EXTENSION}`);
-  if (fs.existsSync(destino)) return null;
+  const tmp = `${destino}.tmp`;
   fs.mkdirSync(dir, { recursive: true });
-  await db.backup(destino);
+  fs.rmSync(tmp, { force: true });
+  await db.backup(tmp);
+  fs.renameSync(tmp, destino);
   podar(dir, /^facto-\d{4}-\d{2}-\d{2}\.facto-backup$/);
   return destino;
 }

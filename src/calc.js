@@ -24,9 +24,9 @@ function validarLinea(l, i) {
   const n = i + 1;
   const cantidad = escalar(l.cantidad, 1000);
   const descuento = escalar(l.descuento_pct ?? 0, 100);
-  if (Number.isNaN(cantidad)) throw new Error(`Línea ${n}: la cantidad admite hasta 3 decimales.`);
-  if (!Number.isInteger(l.precio_unitario)) throw new Error(`Línea ${n}: el precio debe ser un importe en céntimos.`);
-  if (Number.isNaN(descuento) || descuento < 0 || descuento > 10000) throw new Error(`Línea ${n}: el descuento debe estar entre 0 y 100 %.`);
+  if (Number.isNaN(cantidad)) throw new Error(`Concepto ${n}: escribe una cantidad válida (hasta 3 decimales).`);
+  if (!Number.isInteger(l.precio_unitario)) throw new Error(`Concepto ${n}: escribe un precio válido, por ejemplo 12,50.`);
+  if (Number.isNaN(descuento) || descuento < 0 || descuento > 10000) throw new Error(`Concepto ${n}: el descuento debe estar entre 0 y 100 %.`);
   return { cantidad, descuento };
 }
 

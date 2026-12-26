@@ -15,7 +15,7 @@ const DOMINIOS = {
   inicio: ['resumen'],
   asistente: ['preguntar', 'sugerencias'],
   backup: ['exportar', 'restaurar'],
-  informes: ['libro', 'trimestral', 'exportarLibro'],
+  informes: ['libro', 'trimestral', 'exportarLibro', 'prepararTrimestre'],
   recurrentes: ['listar', 'obtener', 'guardar', 'borrar', 'activar', 'generarAhora'],
   actualizacion: ['instalar'],
   mail: ['obtenerSmtp', 'guardarSmtp', 'enviarPrueba', 'preparar', 'enviar', 'reintentar', 'historial'],

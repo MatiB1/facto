@@ -88,12 +88,15 @@ test('un albarán emitido no cuenta en libro de emitidas, cobros pendientes ni i
 
 test('la factura copia dirección de entrega y descuento del albarán más antiguo, y obtener devuelve sus albaranes', () => {
   const { db, emitir } = entorno();
-  const a2 = emitir('2026-11-02', { direccion_entrega: 'Otra calle', descuento_pp_pct: 2 }, 'albaran');
+  const a2 = emitir('2026-11-02', { direccion_entrega: 'Otra calle', descuento_pp_pct: 5 }, 'albaran');
   const a1 = emitir('2026-11-01', { direccion_entrega: 'Calle Sol 5', descuento_pp_pct: 5 }, 'albaran');
   const f = documentos.facturarAlbaranes(db, [a2.id, a1.id]);
   assert.deepEqual([f.direccion_entrega, f.descuento_pp_pct, f.base], ['Calle Sol 5', 5, 19000]);
   assert.deepEqual(documentos.obtener(db, f.id).albaranes, [a1, a2].map((a) => ({ id: a.id, numero: a.numero, fecha_emision: a.fecha_emision })));
   assert.deepEqual(documentos.obtener(db, a1.id).albaranes, []);
+  const a3 = emitir('2026-11-03', { descuento_pp_pct: 2 }, 'albaran');
+  const a4 = emitir('2026-11-03', {}, 'albaran');
+  assert.throws(() => documentos.facturarAlbaranes(db, [a3.id, a4.id]), /distinto descuento por pronto pago/);
 });
 
 test('borrar forzado un albarán (reutiliza su número) y una factura enlazada (los albaranes vuelven a pendiente)', () => {
