@@ -279,6 +279,15 @@ const MIGRACIONES = [
   UPDATE config SET valor = json_set(valor, '$.aviso', '${antiguos.AVISO}') WHERE clave = 'diseno_pdf' AND json_type(valor, '$.aviso') IS NULL;
   INSERT INTO config (clave, valor) SELECT 'diseno_pdf', ${sqlJson(antiguos.DISENO)} WHERE EXISTS (SELECT 1 FROM config WHERE clave = 'emisor') AND NOT EXISTS (SELECT 1 FROM config WHERE clave = 'diseno_pdf');
   INSERT INTO config (clave, valor) SELECT 'plantilla_albaran', ${sqlJson(antiguos.PLANTILLA_ALBARAN)} WHERE EXISTS (SELECT 1 FROM config WHERE clave = 'emisor') AND NOT EXISTS (SELECT 1 FROM config WHERE clave = 'plantilla_albaran');`,
+  // 16: precio propio de cada cliente (céntimos, sin IVA); sin fila, vale el del producto. clave_lista: cómo viene en su lista, para reconocerlo al reimportar.
+  `CREATE TABLE precios_cliente (
+    cliente_id INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+    producto_id INTEGER NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    precio INTEGER NOT NULL,
+    clave_lista TEXT NOT NULL,
+    PRIMARY KEY (cliente_id, producto_id)
+  );
+  CREATE INDEX precios_cliente_producto ON precios_cliente (producto_id);`,
 ];
 
 function abrir(ruta = ':memory:') {

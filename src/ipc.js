@@ -28,7 +28,7 @@ const { REGIMENES } = require('./regimenes');
 // deps: { cifrado, generarPdf } (ver main.js); lo necesitan el correo y, más adelante, las recurrentes.
 function registrar(ipcMain, db, deps) {
   const ventana = () => BrowserWindow.getFocusedWindow() ?? undefined;
-  let importacionPendiente = null; // ruta analizada por 'productos:importar' a la espera de confirmación
+  let importacionPendiente = null; // { ruta, clienteId, mapeo } de 'productos:importar', a la espera de confirmación
   // El modelo se carga solo la primera vez que hace falta (ver 'asistente:sugerencias'); sin él, el asistente busca solo por palabras.
   const indice = require('./asistente-indice.json');
   const guia = asistente.crear({ indice });
@@ -103,6 +103,8 @@ function registrar(ipcMain, db, deps) {
     'clientes:obtener': (id) => clientes.obtener(db, id),
     'clientes:guardar': (datos) => clientes.guardar(db, datos),
     'clientes:borrar': (id) => clientes.borrar(db, id),
+    'clientes:precios': (id) => clientes.precios(db, id),
+    'clientes:quitarPrecios': (id) => clientes.quitarPrecios(db, id),
     'locales:listar': (clienteId) => locales.listar(db, clienteId),
     'locales:guardar': (datos) => locales.guardar(db, datos),
     'locales:borrar': (id) => locales.borrar(db, id),
@@ -173,20 +175,27 @@ function registrar(ipcMain, db, deps) {
     'productos:obtener': (id) => productos.obtener(db, id),
     'productos:guardar': (datos) => productos.guardar(db, datos),
     'productos:borrar': (id) => productos.borrar(db, id),
-    // En dos pasos: primero se analiza sin escribir y el usuario revisa el resumen; al confirmar se relee y se aplica.
-    'productos:importar': async () => {
+    // Por pasos: se lee el archivo y se proponen las columnas, se analiza sin escribir y, al confirmar, se relee y se aplica.
+    // Con clienteId, la lista son los precios de ese cliente.
+    'productos:importar': async (clienteId = null) => {
       const r = await dialog.showOpenDialog(ventana(), { properties: ['openFile'], filters: [{ name: 'Hoja de cálculo', extensions: ['xlsx', 'ods'] }] });
       if (r.canceled) return null;
       importacionPendiente = null;
-      const resumen = await listaPrecios.importarProductos(db, r.filePaths[0]);
-      importacionPendiente = r.filePaths[0];
-      return resumen;
+      const lista = await listaPrecios.leerLista(db, r.filePaths[0], clienteId);
+      importacionPendiente = { ruta: r.filePaths[0], clienteId };
+      return lista;
     },
-    'productos:confirmarImportacion': () => {
+    'productos:analizarImportacion': (mapeo) => {
       if (!importacionPendiente) throw new Error('No hay ninguna importación pendiente.');
-      const ruta = importacionPendiente;
+      importacionPendiente.mapeo = mapeo;
+      const { ruta, clienteId } = importacionPendiente;
+      return listaPrecios.importarProductos(db, ruta, { mapeo, clienteId });
+    },
+    'productos:confirmarImportacion': (enlaces) => {
+      if (!importacionPendiente?.mapeo) throw new Error('No hay ninguna importación pendiente.');
+      const { ruta, clienteId, mapeo } = importacionPendiente;
       importacionPendiente = null;
-      return listaPrecios.importarProductos(db, ruta, { aplicar: true });
+      return listaPrecios.importarProductos(db, ruta, { aplicar: true, mapeo, clienteId, enlaces });
     },
   };
   for (const [canal, fn] of Object.entries(manejadores)) ipcMain.handle(canal, (_e, ...args) => fn(...args));

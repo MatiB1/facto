@@ -4,6 +4,8 @@ import { el, dialogo, icono } from './ui.js';
 // quien se haya saltado versiones ve todos los bloques que le falten. Puntos: [icono, título, texto].
 const NOVEDADES = [
   { id: 1, puntos: [
+    ['clientes', 'Precios para cada cliente', 'En la ficha de cada cliente, «Sus precios» importa su lista desde Excel. Al elegir un producto en un albarán, factura o presupuesto sale ya su precio.'],
+    ['subir', 'Importa cualquier lista de precios', 'Facto averigua qué es cada columna, sea cual sea el formato de la hoja. Si algo no cuadra, lo corriges tú en un momento.'],
     ['ver', 'Todo más compacto', 'Cabe más en cada pantalla. Si lo prefieres más grande, usa A− y A+, abajo en el menú: el tamaño se queda guardado.'],
     ['inicio', 'Lo facturado, sin IVA', 'En Inicio, lo facturado va ahora sin IVA. Por eso verás cifras más bajas que antes.'],
     ['presupuesto', 'Proformas, dentro de Presupuestos', 'Ya no están en el menú: ahora son una pestaña de Presupuestos.'],

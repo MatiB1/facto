@@ -195,6 +195,9 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
   const articulo = MASCULINO[doc.tipo] ? 'el' : 'la';
   const mensajes = el('div');
   let cliente = doc.cliente_id ? await window.api.clientes.obtener(doc.cliente_id) : null;
+  const pedirPrecios = async (c) => new Map((c ? await window.api.clientes.precios(c.id) : []).map((x) => [x.producto_id, x.precio]));
+  let preciosCliente = await pedirPrecios(cliente);
+  const precioDe = (p) => preciosCliente.get(p.id) ?? p.precio; // el de la lista del cliente o, si no tiene, el general
   const diasVencimiento = () => cliente?.dias_vencimiento ?? defectos.dias_vencimiento;
   let emisionPrevia = doc.fecha_emision;
   let ultimoCalculo = null;
@@ -284,13 +287,14 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
   function vincular(tr, elegido) {
     const c = (n) => tr.querySelector(`[name=${n}]`);
     const nombre = c('descripcion').value.trim().toLowerCase();
-    const p = nombre && productos.find((x) => x.descripcion.trim().toLowerCase() === nombre);
+    const iguales = nombre ? productos.filter((x) => x.descripcion.trim().toLowerCase() === nombre) : [];
+    const p = iguales.find((x) => preciosCliente.has(x.id)) ?? iguales[0];
     tr.querySelector('.unidad-linea').textContent = p ? p.unidad : '';
     if (!p || !elegido || p.id === Number(tr.dataset.producto)) return false;
     const previo = productos.find((x) => x.id === Number(tr.dataset.producto));
     const sinPrecio = !c('precio').value.trim() || aCentimos(c('precio').value) === 0;
     if (previo ? Number(c('tipo_iva').value) === previo.tipo_iva : sinPrecio) c('tipo_iva').value = p.tipo_iva;
-    if (sinPrecio || aCentimos(c('precio').value) === previo?.precio) c('precio').value = aTextoEditable(p.precio);
+    if (sinPrecio || (previo && aCentimos(c('precio').value) === precioDe(previo))) c('precio').value = aTextoEditable(precioDe(p));
     tr.dataset.producto = p.id;
     return true;
   }
@@ -333,10 +337,10 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
     return !primero;
   };
   const anadirLinea = (l) => { tbody.append(filaLinea(l)); aplicarRegimen(); cambioLineas(); };
-  const catalogo = dialogoCatalogo(productos, (p) => {
+  const catalogo = dialogoCatalogo(productos, precioDe, (p) => {
     const conDatos = new Set(leerFilas().map((f) => f.tr));
     for (const tr of [...tbody.rows]) if (!conDatos.has(tr)) tr.remove(); // el producto ocupa el sitio de la fila en blanco
-    anadirLinea({ producto_id: p.id, descripcion: p.descripcion, cantidad: 1, precio_unitario: p.precio, tipo_iva: p.tipo_iva });
+    anadirLinea({ producto_id: p.id, descripcion: p.descripcion, cantidad: 1, precio_unitario: precioDe(p), tipo_iva: p.tipo_iva });
   });
 
   // --- Totales ---
@@ -397,8 +401,18 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
     resumenImpuestos.textContent = `${regimenActual().nombre} · ${irpf ? `retención ${irpf} %` : 'sin retención'}`;
     resumenEntrega.textContent = form.elements.direccion_entrega.value.trim().split('\n')[0] || 'Sin dirección de entrega';
   };
+  // Al cambiar de cliente, las líneas pasan a sus precios, salvo las retocadas a mano, las que vienen de un albarán y las rectificativas.
+  const aplicarPrecios = (nuevos) => {
+    for (const tr of tbody.rows) {
+      const p = productos.find((x) => x.id === Number(tr.dataset.producto));
+      const precio = tr.querySelector('[name=precio]');
+      if (p && !tr.dataset.albaran && !original && aCentimos(precio.value) === precioDe(p)) precio.value = aTextoEditable(nuevos.get(p.id) ?? p.precio);
+    }
+    preciosCliente = nuevos;
+  };
   async function aplicarCliente() {
     cliente = Number(hiddenCliente.value) ? await window.api.clientes.obtener(Number(hiddenCliente.value)) : null;
+    if (cliente) aplicarPrecios(await pedirPrecios(cliente));
     pintarCliente();
     if (!cliente) return recalcular();
     form.elements.irpf_pct.value = cliente.irpf_pct ?? defectos.irpf;
@@ -674,7 +688,7 @@ export function dialogoAltaRapida(alCrear) {
 }
 
 // Diálogo «Añadir desde mis productos»: filtra en el cliente y deja el diálogo abierto para añadir varios.
-function dialogoCatalogo(productos, alAnadir) {
+function dialogoCatalogo(productos, precioDe, alAnadir) {
   const zona = el('div');
   const ultimo = el('div', { 'aria-live': 'polite' }); // los mensajes flotantes quedan detrás de un diálogo modal
   const buscador = campoBuscador('Buscar producto', 'buscar_producto', 'Descripción');
@@ -683,7 +697,7 @@ function dialogoCatalogo(productos, alAnadir) {
     const filas = productos.filter((p) => p.descripcion.toLowerCase().includes(texto));
     rellenar(zona, filas.length
       ? tabla(['Descripción', ['Precio', num], 'IVA', null], filas.map((p) => el('tr', {},
-        el('td', {}, p.descripcion), el('td', num, `${aEuros(p.precio)} €`), el('td', {}, `${p.tipo_iva} %`),
+        el('td', {}, p.descripcion), el('td', num, `${aEuros(precioDe(p))} €`), el('td', {}, `${p.tipo_iva} %`),
         el('td', {}, boton('Añadir', { 'data-tamano': 'pequeno', onclick: () => { alAnadir(p); rellenar(ultimo, aviso('exito', `Añadido: ${p.descripcion}`)); } }, 'mas')))))
       : vacio('productos', productos.length ? 'Ningún producto coincide' : 'Todavía no tienes productos', productos.length ? null : 'Créalos en la sección Productos.'));
   };
@@ -694,7 +708,7 @@ function dialogoCatalogo(productos, alAnadir) {
   d.form.addEventListener('submit', (ev) => ev.preventDefault()); // Enter en el buscador no cierra el diálogo
   buscador.addEventListener('input', pintar);
   pintar();
-  return { dialogo: d.dialogo, abrir: () => { ultimo.replaceChildren(); d.dialogo.showModal(); buscador.querySelector('input').focus(); } };
+  return { dialogo: d.dialogo, abrir: () => { ultimo.replaceChildren(); pintar(); d.dialogo.showModal(); buscador.querySelector('input').focus(); } };
 }
 
 // Campos propios de la recurrencia (solo en modo plantilla).

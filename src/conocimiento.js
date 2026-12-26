@@ -1079,13 +1079,27 @@ module.exports = [
     preguntas: ['¿Cómo importo mi lista de precios?', 'Cargar la tarifa de mi proveedor desde Excel', 'Actualizar precios desde una hoja de cálculo', 'Meter muchos productos de golpe', 'Importar productos desde un .ods', 'Me han subido los precios, ¿cómo los actualizo?'],
     respuesta: [
       '- 1. En Productos pulsa «Importar lista de precios» y elige el archivo (.xlsx o .ods).',
-      '- 2. Facto reconoce las columnas FABRICA (proveedor), COD (código), DESCRIPCIÓN, CANTIDAD (envase), NETO (coste) y BNF (margen en %). El precio sin IVA es el coste más el margen.',
+      '- 2. Facto averigua qué es cada columna: descripción, precio sin IVA o coste (neto) y beneficio, código, proveedor, familia y envase. Si duda, te lo pregunta, y siempre puedes corregirlo con «Cambiar columnas». Sin columna de precio, el precio es el coste más el beneficio.',
       '- 3. Revisa la vista previa: productos nuevos, a actualizar, sin cambios, filas rechazadas y cambios de precio. Nada cambia hasta que pulsas «Importar».',
-      'Las filas con NETO a 0 son títulos de familia: los productos que van debajo quedan en esa familia.',
+      'Las filas sin precio son títulos de familia: los productos que van debajo quedan en esa familia.',
       'Cuando el proveedor te mande una lista nueva, vuelve a importarla: los productos que ya existen se actualizan y los que no están en la lista no se tocan. Si cambiaste a mano el IVA de un producto, se respeta. Las facturas y albaranes ya hechos no cambian.',
     ],
     ir: [['Importar lista de precios', '#/productos/importar']],
     pantallas: ['productos'],
+  },
+  {
+    id: 'precios-cliente',
+    titulo: 'Precios distintos para cada cliente',
+    preguntas: ['¿Puedo poner un precio distinto a cada cliente?', 'Cada cliente tiene su tarifa', 'Importar la lista de precios de un cliente', 'Cobrar más a un cliente que está lejos', '¿Cómo quito los precios especiales de un cliente?'],
+    respuesta: [
+      '- 1. Abre la ficha del cliente y, en «Sus precios», pulsa «Importar lista de precios». Vale un Excel (.xlsx) o LibreOffice (.ods).',
+      '- 2. Revisa la vista previa. Si un producto de la lista no está en Productos con ese nombre, puedes indicar a cuál corresponde o dejar que se cree.',
+      '- 3. Pulsa «Importar». Desde entonces, al elegir un producto en un albarán, factura, presupuesto o proforma de ese cliente sale su precio. En los productos que no estén en su lista sale el general.',
+      'Si cambias el cliente de un documento, los precios se actualizan, salvo los que hayas escrito a mano. Una lista nueva sustituye a la anterior de ese cliente, y los documentos ya hechos no cambian.',
+      'Para volver a los precios generales, pulsa «Quitar» en «Sus precios».',
+    ],
+    ir: [['Ir a Clientes', '#/clientes']],
+    pantallas: ['clientes', 'productos'],
   },
 
   // ───────────────────────── Cobros ─────────────────────────

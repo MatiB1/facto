@@ -8,7 +8,8 @@ const JSZip = require('jszip');
 const { abrir } = require('../src/db');
 const productos = require('../src/productos');
 const { PLANTILLA_ALBARAN } = require('../src/datos-antiguos');
-const { importarProductos, leerEnvase } = require('../src/lista-precios');
+const clientes = require('../src/clientes');
+const { importarProductos, leerLista, leerEnvase } = require('../src/lista-precios');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'facto-lista-'));
 
@@ -114,10 +115,10 @@ test('lista de precios: formato y columnas obligatorias', async () => {
   const db = abrir();
   await assert.rejects(importarProductos(db, 'lista.csv'), /\.xlsx u \.ods/);
   const libro = new ExcelJS.Workbook();
-  libro.addWorksheet('x').addRow(['Descripción', 'Precio']);
+  libro.addWorksheet('x').addRow(['Descripción', 'Código']);
   const ruta = path.join(tmp(), 'sin-neto.xlsx');
   await libro.xlsx.writeFile(ruta);
-  await assert.rejects(importarProductos(db, ruta), /"Neto"/);
+  await assert.rejects(importarProductos(db, ruta), /precio o el coste/);
 });
 
 test('envase y unidad desde la columna CANTIDAD', () => {
@@ -155,4 +156,102 @@ test('el mismo código de otro proveedor no pisa el producto existente', async (
   const mio = productos.guardar(db, { descripcion: 'Lejía 5 l', precio: 300, codigo: 'N º 91', proveedor: 'ACME' });
   await importarProductos(db, await xlsx(path.join(tmp(), 'lista.xlsx')), { aplicar: true });
   assert.equal(productos.obtener(db, mio.id).descripcion, 'Lejía 5 l');
+});
+
+// hojas: { nombre: [filas] }
+async function libroCon(hojas) {
+  const libro = new ExcelJS.Workbook();
+  for (const [nombre, filas] of Object.entries(hojas)) libro.addWorksheet(nombre).addRows(filas);
+  const ruta = path.join(tmp(), 'lista.xlsx');
+  await libro.xlsx.writeFile(ruta);
+  return ruta;
+}
+
+test('columnas: se reconocen solas por los títulos y, si no, por el contenido', async () => {
+  const db = abrir();
+  const juan = clientes.guardar(db, { nombre: 'Bar Juan, S.L.' });
+  const datos = [['A1', 'Lejía concentrada', 3.5, 4.24], ['A2', 'Guantes de nitrilo', 6, 7.26]];
+  const propuesta = async (filas, clienteId) => {
+    const l = await leerLista(db, await libroCon({ Hoja1: filas }), clienteId);
+    const { cabecera, columnas, segura } = l.hojas[0];
+    return { cabecera, columnas, segura };
+  };
+  const casos = [
+    // Títulos de lo más variado; el precio con IVA nunca se elige.
+    [[['TARIFA 2026'], [], ['Ref.', 'Artículo', 'P.V.P. (sin IVA)', 'PVP con IVA'], ...datos], { cabecera: 3, columnas: { codigo: 0, descripcion: 1, precio: 2 }, segura: true }],
+    [[['Código producto', 'Nombre', 'Tarifa €', 'IVA'], ...datos], { cabecera: 1, columnas: { codigo: 0, descripcion: 1, precio: 2 }, segura: true }],
+    // La lista general: neto y beneficio mandan sobre «Precio por unidades».
+    [[['FABRICA', 'COD', 'DESCRIPCIÓN', 'CANTIDAD', 'NETO', 'BNF', 'PRECIO POR UNIDADES'], ['X', 'A1', 'Lejía', '5L', 3, 60, 4.8]], { cabecera: 1, columnas: { proveedor: 0, codigo: 1, descripcion: 2, envase: 3, coste: 4, margen: 5 }, segura: true }],
+    // Una columna por cliente: la suya.
+    [[['Código', 'Producto', 'Bar Pepe', 'Bar Juan'], ...datos], { cabecera: 1, columnas: { codigo: 0, descripcion: 1, precio: 3 }, segura: true }],
+    // Sin títulos: textos largos y la única columna de números. No es segura: se enseña antes.
+    [datos.map((f) => f.slice(1, 3)), { cabecera: 0, columnas: { descripcion: 0, precio: 1 }, segura: false }],
+    // Dos precios posibles en la lista de un cliente: no se adivina.
+    [[['Producto', 'Precio zona 1', 'Precio zona 2'], ...datos.map((f) => f.slice(1))], { cabecera: 1, columnas: { descripcion: 0 }, segura: false }],
+  ];
+  for (const [filas, esperado] of casos) assert.deepEqual(await propuesta(filas, juan.id), esperado, JSON.stringify(filas[0]));
+
+  // Una hoja por cliente: la suya; si ninguna lo nombra y hay varias que valen, elige el usuario.
+  const hoja = [['Producto', 'Precio'], ['Lejía', 3]];
+  assert.equal((await leerLista(db, await libroCon({ General: hoja, 'Bar Juan': hoja }), juan.id)).hoja, 1);
+  assert.equal((await leerLista(db, await libroCon({ 'Zona 1': hoja, 'Zona 2': hoja }), juan.id)).hoja, null);
+  assert.equal((await leerLista(db, await libroCon({ Portada: [['Hola']], Precios: hoja }), juan.id)).hoja, 1);
+});
+
+test('precios de un cliente: no tocan el catálogo, sustituyen a los anteriores y se enlazan con otros nombres', async () => {
+  const db = abrir();
+  const ana = clientes.guardar(db, { nombre: 'Ana' });
+  const luis = clientes.guardar(db, { nombre: 'Luis' });
+  const jabon = productos.guardar(db, { descripcion: 'JABÓN LAVAVAJILLAS MAQUINA', precio: 1312, coste: 820, margen_pct: 60, codigo: 'N 91', proveedor: 'Acme' });
+  const lejia = productos.guardar(db, { descripcion: 'Lejía', precio: 300, proveedor: 'Acme' });
+  const s40 = productos.guardar(db, { descripcion: 'Servilleta 40x40 blanca', precio: 200 });
+  const ruta = await libroCon({ Hoja1: [['Producto', 'Precio'], ['Jabon lavavaj. máquina', '14,50 €'], ['LEJIA', 3.25], ['Servilleta 30x30', 1], ['Papel', 2]] });
+  const op = { clienteId: ana.id };
+
+  const r = await importarProductos(db, ruta, op);
+  assert.deepEqual(r.precios, [{ descripcion: 'LEJIA', producto: 'Lejía', general: 300, precio: 325 }]);
+  assert.deepEqual(r.nuevos.map((n) => [n.descripcion, n.sugerido]), [['Jabon lavavaj. máquina', jabon.id], ['Servilleta 30x30', null], ['Papel', null]]); // 30x30 no es 40x40
+  assert.deepEqual(clientes.precios(db, ana.id), []); // sin aplicar no se escribe nada
+
+  const enlaces = { [r.nuevos[0].clave]: jabon.id };
+  await importarProductos(db, ruta, { ...op, enlaces, aplicar: true });
+  const precios = () => Object.fromEntries(clientes.precios(db, ana.id).map((p) => [p.descripcion, p.precio]));
+  assert.deepEqual(precios(), { 'JABÓN LAVAVAJILLAS MAQUINA': 1450, 'Lejía': 325, 'Servilleta 30x30': 100, Papel: 200 });
+  assert.deepEqual([productos.obtener(db, jabon.id), productos.obtener(db, lejia.id)], [jabon, lejia]);
+  assert.deepEqual(clientes.precios(db, luis.id), []);
+
+  // La lista nueva reconoce sola lo enlazado y quita lo que ya no trae.
+  const nueva = await libroCon({ Hoja1: [['Producto', 'Precio'], ['Jabon lavavaj. máquina', 15], ['LEJIA', 3.25]] });
+  const r2 = await importarProductos(db, nueva, { ...op, aplicar: true });
+  assert.deepEqual([r2.crear, r2.cambiosPrecio, r2.quitados], [0, [{ descripcion: 'Jabon lavavaj. máquina', antes: 1450, despues: 1500 }], ['Papel', 'Servilleta 30x30']]);
+  assert.deepEqual(precios(), { 'JABÓN LAVAVAJILLAS MAQUINA': 1500, 'Lejía': 325 });
+
+  await assert.rejects(importarProductos(db, ruta, { ...op, enlaces: { [r.nuevos[2].clave]: 9999 }, aplicar: true }), /ya no existe/);
+  await assert.rejects(importarProductos(db, await libroCon({ Hoja1: [['Producto', 'Precio'], ['Nada', '']] }), { ...op, aplicar: true }), /ningún producto/);
+  assert.equal(Object.keys(precios()).length, 2); // un archivo sin productos no borra los precios
+
+  productos.borrar(db, lejia.id);
+  assert.deepEqual(precios(), { 'JABÓN LAVAVAJILLAS MAQUINA': 1500 });
+  clientes.quitarPrecios(db, ana.id);
+  assert.deepEqual(precios(), {});
+  assert.ok(productos.obtener(db, s40.id));
+});
+
+test('columnas elegidas a mano: conservan lo que la lista no trae y se recuerdan para esa lista', async () => {
+  const db = abrir();
+  const p = productos.guardar(db, { descripcion: 'Lejía', precio: 480, coste: 300, margen_pct: 60, codigo: 'L1', proveedor: 'Acme', familia: 'Limpieza', envase: '5 l.', unidad: 'l.' });
+  const ruta = await libroCon({ Hoja1: [['Xx', 'Zona 1', 'Zona 2'], ['Lejía', 5, 6]] });
+  const mapeo = { hoja: 0, cabecera: 1, columnas: { descripcion: 0, precio: 2 } };
+  await importarProductos(db, ruta, { mapeo, aplicar: true });
+  assert.deepEqual(productos.obtener(db, p.id), { ...p, precio: 600, margen_pct: null }); // 60 % ya no cuadraría con el precio nuevo
+  const { cabecera, columnas, segura } = (await leerLista(db, ruta)).hojas[0];
+  assert.deepEqual({ cabecera, columnas, segura }, { cabecera: 1, columnas: { descripcion: 0, precio: 2 }, segura: true });
+  // Lo recordado en la lista general no vale para la de un cliente: ahí la columna puede ser otra.
+  assert.equal((await leerLista(db, ruta, clientes.guardar(db, { nombre: 'Ana' }).id)).hojas[0].segura, false);
+  // Solo el neto: se mantiene el beneficio del producto.
+  const q = productos.guardar(db, { ...p, precio: 480, margen_pct: 60 });
+  await importarProductos(db, await libroCon({ Hoja1: [['Descripción', 'Neto'], ['Lejía', 4]] }), { aplicar: true });
+  assert.deepEqual(productos.obtener(db, q.id), { ...q, coste: 400, precio: 640 });
+  await assert.rejects(importarProductos(db, ruta, { mapeo: { ...mapeo, columnas: { precio: 2 } } }), /descripción/);
+  await assert.rejects(importarProductos(db, ruta, { mapeo: { ...mapeo, hoja: 3 } }), /hoja/);
 });

@@ -2,6 +2,7 @@ import { el, intentar, rellenar, boton, tabla, vacio, icono, num, accionesCabece
 import { aEuros, aFecha } from '../format.js';
 import { vistaCrud } from './crud.js';
 import { insigniaEstado } from './documentos.js';
+import { importarLista } from './importar-lista.js';
 
 const IRPF = [['', 'El de Configuración'], ...[0, 1, 7, 15, 19].map((n) => [n, `${n} %`])];
 const RUTA_DE = { factura: 'facturas', rectificativa: 'facturas', presupuesto: 'presupuestos', proforma: 'proformas', albaran: 'albaranes' };
@@ -103,6 +104,27 @@ async function localesDe(clienteId) {
     el('p', {}, boton('Añadir local', { 'data-variante': 'sutil', onclick: () => abrir(null) }, 'mas')), mensajes, dlg.dialogo);
 }
 
+// «Sus precios» en la ficha: la lista de precios propia del cliente, que se importa desde una hoja de cálculo.
+async function preciosDe(id) {
+  const zona = el('div');
+  const mensajes = el('div');
+  const pintar = async () => {
+    const lista = await window.api.clientes.precios(id);
+    rellenar(zona, lista.length
+      ? [el('p', {}, `${lista.length} ${lista.length === 1 ? 'producto' : 'productos'} con precio propio. En el resto se usa el general.`),
+        el('details', {}, el('summary', {}, 'Ver precios'), el('div', {}, tabla(['Producto', ['Precio', num]], lista.map((p) => () => el('tr', {},
+          el('td', { 'data-texto-largo': '' }, p.descripcion), el('td', num, `${aEuros(p.precio)} €`))))))]
+      : el('div', { className: 'vacio', 'data-tamano': 'pequeno' }, el('p', {}, 'Si le cobras precios distintos, importa su lista: se pondrán solos al elegir cada producto.')),
+    el('div', { className: 'barra-acciones' }, boton('Importar lista de precios', { href: `#/clientes/${id}/precios`, 'data-variante': 'sutil' }, 'subir'),
+      lista.length > 0 && boton('Quitar', { 'data-variante': 'peligro', 'data-tamano': 'pequeno', onclick: async () => {
+        if (!(await confirmar({ titulo: '¿Quitar los precios de este cliente?', texto: 'Se usarán los precios generales. Los documentos ya hechos no cambian.', aceptar: 'Quitar', variante: 'peligro-principal' }))) return;
+        if (await intentar(mensajes, () => window.api.clientes.quitarPrecios(id))) await pintar();
+      } }, 'papelera')));
+  };
+  await pintar();
+  return el('section', { 'aria-labelledby': 't-precios' }, el('h2', { id: 't-precios' }, 'Sus precios'), zona, mensajes);
+}
+
 const crud = vistaCrud({
   ruta: 'clientes', api: 'clientes', nombreEntidad: 'cliente', plural: 'clientes', titulo: 'Clientes', icono: 'clientes',
   columnas: [['Nombre', (c) => c.nombre], ['NIF', (c) => c.nif], ['Población', (c) => c.poblacion], ['Email', (c) => c.email]],
@@ -112,7 +134,7 @@ const crud = vistaCrud({
     desplegables: ['Condiciones especiales'],
     titulo: (c) => c.nombre,
     acciones: (id) => boton('Nueva factura', { href: `#/facturas/nuevo?cliente=${id}`, 'data-variante': 'principal' }, 'mas'),
-    lateral: async (id) => { const aside = await documentosDe(id); aside.append(await localesDe(id)); return aside; },
+    lateral: async (id) => { const aside = await documentosDe(id); aside.append(await preciosDe(id), await localesDe(id)); return aside; },
     errores: [[/NIF|identificaci/i, 'nif']],
   },
   campos: [
@@ -136,6 +158,10 @@ const crud = vistaCrud({
 export default {
   async render(contenedor, partes, query) {
     if (partes[0] === 'importar') return importar(contenedor);
+    if (partes[1] === 'precios') {
+      const cliente = await window.api.clientes.obtener(Number(partes[0]));
+      if (cliente) return importarLista(contenedor, cliente);
+    }
     // El botón de importar va en la cabecera del listado, junto a «Nuevo cliente».
     await crud.render(contenedor, partes, query);
     if (partes[0] === undefined) accionesCabecera(contenedor).prepend(boton('Importar desde Excel', { href: '#/clientes/importar' }, 'subir'));

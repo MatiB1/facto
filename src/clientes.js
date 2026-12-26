@@ -65,4 +65,10 @@ function borrar(db, id) {
   }
 }
 
-module.exports = { listar, obtener, guardar, borrar, validar, COLUMNAS };
+// Precios propios de un cliente (los pone src/lista-precios.js al importar su lista); general = el del producto.
+const precios = (db, id) => db.prepare(`SELECT c.producto_id, c.precio, c.clave_lista, p.descripcion, p.precio AS general
+  FROM precios_cliente c JOIN productos p ON p.id = c.producto_id WHERE c.cliente_id = ? ORDER BY p.descripcion`).all(id);
+
+const quitarPrecios = (db, id) => { db.prepare('DELETE FROM precios_cliente WHERE cliente_id = ?').run(id); };
+
+module.exports = { listar, obtener, guardar, borrar, validar, precios, quitarPrecios, COLUMNAS };
