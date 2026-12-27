@@ -3,6 +3,9 @@ import { el, dialogo, icono } from './ui.js';
 // Lo que se enseña una vez tras actualizar. Antes de publicar una versión con cambios que se noten, añade un bloque arriba con el id siguiente:
 // quien se haya saltado versiones ve todos los bloques que le falten. Puntos: [icono, título, texto].
 const NOVEDADES = [
+  { id: 3, puntos: [
+    ['papelera', 'Eliminar varios productos a la vez', 'En Productos, marca los que quieras (o todos) y pulsa «Eliminar seleccionados».'],
+  ] },
   { id: 2, puntos: [
     ['clientes', 'Cada lista de precios, por separado', 'La lista de un cliente ya no se mezcla con las de los demás: los productos creados al importarla solo salen en los documentos de ese cliente.'],
   ] },

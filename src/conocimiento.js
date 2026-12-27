@@ -1612,6 +1612,7 @@ module.exports = [
     preguntas: ['¿Cómo cambio un producto?', 'Borrar un producto del catálogo', 'Eliminar un servicio que ya no vendo', 'Modificar la descripción de un producto'],
     respuesta: [
       'En Productos, abre el producto, cámbialo y pulsa «Guardar cambios». Para quitarlo, pulsa «Eliminar».',
+      'Para eliminar varios a la vez, marca sus casillas en el listado de Productos (la de arriba los marca todos) y pulsa «Eliminar seleccionados». También se quitan de las listas de precios de los clientes.',
       'Ni cambiarlo ni borrarlo afecta a las facturas ya hechas: cada factura guarda su propia copia de las líneas.',
     ],
     ir: [['Ir a Productos', '#/productos']],

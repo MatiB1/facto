@@ -174,7 +174,7 @@ function registrar(ipcMain, db, deps) {
     'productos:listar': (filtro) => productos.listar(db, filtro),
     'productos:obtener': (id) => productos.obtener(db, id),
     'productos:guardar': (datos) => productos.guardar(db, datos),
-    'productos:borrar': (id) => productos.borrar(db, id),
+    'productos:borrar': (ids) => productos.borrar(db, ids),
     // Por pasos: se lee el archivo y se proponen las columnas, se analiza sin escribir y, al confirmar, se relee y se aplica.
     // Con clienteId, la lista son los precios de ese cliente.
     'productos:importar': async (clienteId = null) => {

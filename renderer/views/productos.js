@@ -14,6 +14,7 @@ const crud = vistaCrud({
     ['Precio (sin IVA)', (p) => `${aEuros(p.precio)} €`, num],
     ['IVA', (p) => `${p.tipo_iva} %`],
   ],
+  borrarVarios: 'También se quitan de las listas de precios de los clientes. Las facturas y demás documentos ya hechos no cambian.',
   vacio: { tipo_iva: 21, unidad: 'ud.' },
   ficha: {
     grupos: ['Producto', 'Coste y proveedor'],

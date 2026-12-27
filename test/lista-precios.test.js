@@ -301,6 +301,13 @@ test('productos propios de cada cliente: la lista de uno no se junta con la de o
   assert.deepEqual(precios(ana), { 'Lejía': 375 });
   assert.equal(precios(luis)['Lejía'], 400);
 
+  // Borrar varios a la vez: todos o ninguno.
+  assert.throws(() => productos.borrar(db, [lejia.id, {}]));
+  assert.ok(productos.obtener(db, lejia.id));
+  const sobran = ['uno', 'dos'].map((descripcion) => productos.guardar(db, { descripcion, precio: 1 }).id);
+  productos.borrar(db, sobran);
+  assert.deepEqual(sobran.map((id) => productos.obtener(db, id)), [null, null]);
+
   clientes.borrar(db, ana.id);
   assert.deepEqual(productos.listar(db).map((p) => [p.descripcion, p.cliente]).sort(), [['Fregona', null], ['Jabón lavavaj. máquina', 'Luis'], ['Lejía', null], ['Lejía', 'Luis']]);
 });

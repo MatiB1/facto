@@ -49,6 +49,10 @@ function guardar(db, datos) {
 }
 
 // Las líneas de documentos guardan su propia copia de la descripción y el precio, así que borrar es seguro.
-const borrar = (db, id) => { db.prepare('DELETE FROM productos WHERE id = ?').run(id); };
+// ids: uno o varios; se borran todos o ninguno.
+const borrar = (db, ids) => {
+  const quitar = db.prepare('DELETE FROM productos WHERE id = ?');
+  db.transaction(() => { for (const id of [ids].flat()) quitar.run(id); })();
+};
 
 module.exports = { validar, listar, obtener, guardar, borrar };
