@@ -28,7 +28,7 @@ async function listado(contenedor, def, query) {
   const pintar = (filas, texto) => {
     rellenar(zona, filas.length
       ? tabla(def.columnas.map(([c, , n]) => (n ? [c, num] : c)), filas.map((f) => el('tr', {},
-        def.columnas.map(([, v, n], i) => el('td', n ? num : i === 0 ? { className: 'recortable', title: v(f) } : {}, i === 0 ? el('a', { href: `#/${def.ruta}/${f.id}` }, v(f)) : v(f))))),
+        def.columnas.map(([, v, n], i) => el('td', n ? num : i === 0 ? { className: 'recortable', title: [v(f)].flat()[0] } : {}, i === 0 ? el('a', { href: `#/${def.ruta}/${f.id}` }, v(f)) : v(f))))),
       { caption: `${filas.length} ${filas.length === 1 ? def.nombreEntidad : def.plural}` })
       : texto
         ? vacio('buscar', 'No hay resultados', `No encontramos nada con «${texto}».`, boton('Quitar filtros', { onclick: () => { form.vaciar(); guardarFiltros(def.ruta, form); recargar(); } }))

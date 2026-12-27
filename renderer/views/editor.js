@@ -198,6 +198,8 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
   const pedirPrecios = async (c) => new Map((c ? await window.api.clientes.precios(c.id) : []).map((x) => [x.producto_id, x.precio]));
   let preciosCliente = await pedirPrecios(cliente);
   const precioDe = (p) => preciosCliente.get(p.id) ?? p.precio; // el de la lista del cliente o, si no tiene, el general
+  // Un producto creado al importar la lista de un cliente solo se ofrece a ese cliente, y mientras siga en ella.
+  const disponible = (p) => p.cliente_id == null || (!!cliente && preciosCliente.has(p.id));
   const diasVencimiento = () => cliente?.dias_vencimiento ?? defectos.dias_vencimiento;
   let emisionPrevia = doc.fecha_emision;
   let ultimoCalculo = null;
@@ -211,6 +213,7 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
   // --- Cliente: combobox de búsqueda o datos del elegido ---
   const hiddenCliente = el('input', { type: 'hidden', name: 'cliente_id', value: cliente?.id ?? '' });
   const zonaCliente = el('div');
+  const sugerencias = el('datalist', { id: 'productos-albaran' }); // albarán: productos que se sugieren al escribir el concepto
   const alta = dialogoAltaRapida(async (nuevo) => { hiddenCliente.value = nuevo.id; await aplicarCliente(); });
   const pintarCliente = () => {
     rellenar(zonaCliente, cliente
@@ -228,6 +231,7 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
         alCrear: (texto) => alta.abrir(texto),
       }));
     pintarLocales();
+    rellenar(sugerencias, productos.filter(disponible).map((p) => el('option', { value: p.descripcion })));
   };
   // Si el cliente tiene locales, elegir uno rellena la dirección de entrega (el documento solo guarda ese texto).
   const zonaLocales = el('div');
@@ -287,7 +291,7 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
   function vincular(tr, elegido) {
     const c = (n) => tr.querySelector(`[name=${n}]`);
     const nombre = c('descripcion').value.trim().toLowerCase();
-    const iguales = nombre ? productos.filter((x) => x.descripcion.trim().toLowerCase() === nombre) : [];
+    const iguales = nombre ? productos.filter((x) => disponible(x) && x.descripcion.trim().toLowerCase() === nombre) : [];
     const p = iguales.find((x) => preciosCliente.has(x.id)) ?? iguales[0];
     tr.querySelector('.unidad-linea').textContent = p ? p.unidad : '';
     if (!p || !elegido || p.id === Number(tr.dataset.producto)) return false;
@@ -298,8 +302,6 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
     tr.dataset.producto = p.id;
     return true;
   }
-  // Albarán: los productos se sugieren al escribir el concepto (atributo `list`: la propiedad es de solo lectura).
-  const sugerencias = el('datalist', { id: 'productos-albaran' }, productos.map((p) => el('option', { value: p.descripcion })));
 
   // Lee las filas de la tabla sin las que siguen en blanco. fallos: [control, motivo]; calculable: sus números se entienden.
   const leerFilas = () => [...tbody.rows].map((tr, i) => {
@@ -337,7 +339,7 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
     return !primero;
   };
   const anadirLinea = (l) => { tbody.append(filaLinea(l)); aplicarRegimen(); cambioLineas(); };
-  const catalogo = dialogoCatalogo(productos, precioDe, (p) => {
+  const catalogo = dialogoCatalogo(productos, disponible, precioDe, (p) => {
     const conDatos = new Set(leerFilas().map((f) => f.tr));
     for (const tr of [...tbody.rows]) if (!conDatos.has(tr)) tr.remove(); // el producto ocupa el sitio de la fila en blanco
     anadirLinea({ producto_id: p.id, descripcion: p.descripcion, cantidad: 1, precio_unitario: precioDe(p), tipo_iva: p.tipo_iva });
@@ -406,7 +408,12 @@ async function construirBorrador({ contenedor, raiz, def, doc, rec, regimenes, s
     for (const tr of tbody.rows) {
       const p = productos.find((x) => x.id === Number(tr.dataset.producto));
       const precio = tr.querySelector('[name=precio]');
-      if (p && !tr.dataset.albaran && !original && aCentimos(precio.value) === precioDe(p)) precio.value = aTextoEditable(nuevos.get(p.id) ?? p.precio);
+      if (!p || tr.dataset.albaran || original) continue;
+      // El producto propio de otro cliente se cambia por el que se llama igual en la lista del nuevo o, si no, en los generales.
+      const iguales = productos.filter((x) => x.descripcion.trim().toLowerCase() === p.descripcion.trim().toLowerCase());
+      const q = p.cliente_id == null || nuevos.has(p.id) ? p : iguales.find((x) => nuevos.has(x.id)) ?? iguales.find((x) => x.cliente_id == null) ?? p;
+      if (aCentimos(precio.value) === precioDe(p)) precio.value = aTextoEditable(nuevos.get(q.id) ?? q.precio);
+      tr.dataset.producto = q.id;
     }
     preciosCliente = nuevos;
   };
@@ -688,18 +695,21 @@ export function dialogoAltaRapida(alCrear) {
 }
 
 // Diálogo «Añadir desde mis productos»: filtra en el cliente y deja el diálogo abierto para añadir varios.
-function dialogoCatalogo(productos, precioDe, alAnadir) {
+function dialogoCatalogo(productos, disponible, precioDe, alAnadir) {
   const zona = el('div');
   const ultimo = el('div', { 'aria-live': 'polite' }); // los mensajes flotantes quedan detrás de un diálogo modal
   const buscador = campoBuscador('Buscar producto', 'buscar_producto', 'Descripción');
   const pintar = () => {
     const texto = buscador.querySelector('input').value.trim().toLowerCase();
-    const filas = productos.filter((p) => p.descripcion.toLowerCase().includes(texto));
+    const disponibles = productos.filter(disponible);
+    const filas = disponibles.filter((p) => p.descripcion.toLowerCase().includes(texto));
     rellenar(zona, filas.length
       ? tabla(['Descripción', ['Precio', num], 'IVA', null], filas.map((p) => el('tr', {},
         el('td', {}, p.descripcion), el('td', num, `${aEuros(precioDe(p))} €`), el('td', {}, `${p.tipo_iva} %`),
         el('td', {}, boton('Añadir', { 'data-tamano': 'pequeno', onclick: () => { alAnadir(p); rellenar(ultimo, aviso('exito', `Añadido: ${p.descripcion}`)); } }, 'mas')))))
-      : vacio('productos', productos.length ? 'Ningún producto coincide' : 'Todavía no tienes productos', productos.length ? null : 'Créalos en la sección Productos.'));
+      : disponibles.length ? vacio('productos', 'Ningún producto coincide')
+        : productos.length ? vacio('productos', 'No hay productos que ofrecer', 'Elige un cliente con lista de precios o crea productos en la sección Productos.')
+          : vacio('productos', 'Todavía no tienes productos', 'Créalos en la sección Productos.'));
   };
   const d = dialogo({
     titulo: 'Añadir desde mis productos', tamano: 'grande', cuerpo: [buscador, ultimo, zona],

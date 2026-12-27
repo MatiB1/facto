@@ -3,6 +3,9 @@ import { el, dialogo, icono } from './ui.js';
 // Lo que se enseña una vez tras actualizar. Antes de publicar una versión con cambios que se noten, añade un bloque arriba con el id siguiente:
 // quien se haya saltado versiones ve todos los bloques que le falten. Puntos: [icono, título, texto].
 const NOVEDADES = [
+  { id: 2, puntos: [
+    ['clientes', 'Cada lista de precios, por separado', 'La lista de un cliente ya no se mezcla con las de los demás: los productos creados al importarla solo salen en los documentos de ese cliente.'],
+  ] },
   { id: 1, puntos: [
     ['clientes', 'Precios para cada cliente', 'En la ficha de cada cliente, «Sus precios» importa su lista desde Excel. Al elegir un producto en un albarán, factura o presupuesto sale ya su precio.'],
     ['subir', 'Importa cualquier lista de precios', 'Facto averigua qué es cada columna, sea cual sea el formato de la hoja. Si algo no cuadra, lo corriges tú en un momento.'],

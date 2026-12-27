@@ -208,7 +208,8 @@ function validarMapeo(m, hojas) {
 }
 
 // Analiza una lista de precios (.xlsx u .ods) y, con aplicar, la guarda en una transacción.
-// Sin clienteId actualiza el catálogo. Con él, la lista son los precios de ese cliente: sustituye a la anterior y del catálogo solo crea lo que falte.
+// Sin clienteId actualiza el catálogo general. Con él, la lista son los precios de ese cliente: sustituye a la anterior y lo que falte se crea como producto suyo.
+// Los productos propios de otros clientes no cuentan: ni se emparejan, ni se actualizan, ni se sugieren.
 // mapeo: { hoja, cabecera, columnas } (sin él, la propuesta automática). enlaces: { clave de la fila: id de producto } que ha indicado el usuario.
 async function importarProductos(db, ruta, { aplicar = false, mapeo, clienteId = null, enlaces = {} } = {}) {
   const hojas = await leerHojas(ruta);
@@ -261,7 +262,9 @@ async function importarProductos(db, ruta, { aplicar = false, mapeo, clienteId =
   if (aplicar && !leidos.length) throw new Error('No hay ningún producto que importar con esas columnas.');
 
   const anteriores = clienteId ? clientes.precios(db, clienteId) : [];
-  const { pareja, libres } = emparejar(leidos, productos.listar(db), { conProveedor: 'proveedor' in col, claves: new Map(anteriores.map((a) => [a.clave_lista, a.producto_id])), enlaces });
+  const suyos = new Set(anteriores.map((a) => a.producto_id));
+  const existentes = productos.listar(db).filter((e) => e.cliente_id === null || e.cliente_id === clienteId || suyos.has(e.id));
+  const { pareja, libres } = emparejar(leidos, existentes, { conProveedor: 'proveedor' in col, claves: new Map(anteriores.map((a) => [a.clave_lista, a.producto_id])), enlaces });
   const sinEnlazar = leidos.find((p) => enlaces[claveDe(p)] && pareja.get(p)?.id !== enlaces[claveDe(p)]);
   if (sinEnlazar) throw new Error(`«${sinEnlazar.descripcion}»: el producto elegido ya no existe o ya corresponde a otra fila de la lista.`);
   const recordar = () => {
@@ -271,7 +274,7 @@ async function importarProductos(db, ruta, { aplicar = false, mapeo, clienteId =
   if (clienteId) {
     const antes = new Map(anteriores.map((a) => [a.producto_id, a.precio]));
     const candidatos = [...libres].map((e) => ({ e, b: palabras(e.descripcion) }));
-    resumen.precios = leidos.filter((p) => pareja.has(p)).map((p) => ({ descripcion: p.descripcion, producto: pareja.get(p).descripcion, general: pareja.get(p).precio, precio: p.precio }));
+    resumen.precios = leidos.filter((p) => pareja.has(p)).map((p) => ({ descripcion: p.descripcion, producto: pareja.get(p).descripcion, general: pareja.get(p).cliente_id ? null : pareja.get(p).precio, precio: p.precio }));
     resumen.nuevos = leidos.filter((p) => !pareja.has(p)).map((p) => ({ clave: claveDe(p), descripcion: p.descripcion, precio: p.precio, sugerido: parecido(p, candidatos) }));
     resumen.libres = [...libres].map(({ id, descripcion, codigo, proveedor }) => ({ id, descripcion, codigo, proveedor }));
     resumen.crear = resumen.nuevos.length;
@@ -285,7 +288,12 @@ async function importarProductos(db, ruta, { aplicar = false, mapeo, clienteId =
       db.transaction(() => {
         db.prepare('DELETE FROM precios_cliente WHERE cliente_id = ?').run(clienteId);
         const insertar = db.prepare('INSERT INTO precios_cliente (cliente_id, producto_id, precio, clave_lista) VALUES (?, ?, ?, ?)');
-        for (const p of leidos) insertar.run(clienteId, (pareja.get(p) ?? productos.guardar(db, p)).id, p.precio, claveDe(p));
+        const actualizar = db.prepare('UPDATE productos SET precio = ?, coste = COALESCE(?, coste), margen_pct = ? WHERE id = ? AND cliente_id = ?'); // solo sus productos; los generales no se tocan
+        for (const p of leidos) {
+          const e = pareja.get(p) ?? productos.guardar(db, { ...p, cliente_id: clienteId });
+          actualizar.run(p.precio, p.coste, p.margen_pct, e.id, clienteId);
+          insertar.run(clienteId, e.id, p.precio, claveDe(p));
+        }
         recordar();
       })();
     }

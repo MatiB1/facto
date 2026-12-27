@@ -6,7 +6,7 @@ import { importarLista } from './importar-lista.js';
 const crud = vistaCrud({
   ruta: 'productos', api: 'productos', nombreEntidad: 'producto', plural: 'productos', titulo: 'Productos', icono: 'productos',
   columnas: [
-    ['Descripción', (p) => [p.descripcion, (p.codigo || p.proveedor) && [el('br'), el('small', {}, [p.codigo, p.proveedor].filter(Boolean).join(' · '))]]],
+    ['Descripción', (p) => [p.descripcion, ...(p.codigo || p.proveedor || p.cliente ? [el('br'), el('small', {}, [p.codigo, p.proveedor, p.cliente && `Solo para ${p.cliente}`].filter(Boolean).join(' · '))] : [])]],
     ['Familia', (p) => p.familia],
     ['Unidad', (p) => p.envase || p.unidad],
     ['Coste', (p) => (p.coste == null ? '—' : `${aEuros(p.coste)} €`), num],

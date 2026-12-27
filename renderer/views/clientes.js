@@ -117,7 +117,7 @@ async function preciosDe(id) {
       : el('div', { className: 'vacio', 'data-tamano': 'pequeno' }, el('p', {}, 'Si le cobras precios distintos, importa su lista: se pondrán solos al elegir cada producto.')),
     el('div', { className: 'barra-acciones' }, boton('Importar lista de precios', { href: `#/clientes/${id}/precios`, 'data-variante': 'sutil' }, 'subir'),
       lista.length > 0 && boton('Quitar', { 'data-variante': 'peligro', 'data-tamano': 'pequeno', onclick: async () => {
-        if (!(await confirmar({ titulo: '¿Quitar los precios de este cliente?', texto: 'Se usarán los precios generales. Los documentos ya hechos no cambian.', aceptar: 'Quitar', variante: 'peligro-principal' }))) return;
+        if (!(await confirmar({ titulo: '¿Quitar los precios de este cliente?', texto: 'Se usarán los precios generales y los productos que son solo de este cliente dejarán de salir en sus documentos. Los documentos ya hechos no cambian.', aceptar: 'Quitar', variante: 'peligro-principal' }))) return;
         if (await intentar(mensajes, () => window.api.clientes.quitarPrecios(id))) await pintar();
       } }, 'papelera')));
   };

@@ -37,13 +37,22 @@ export async function importarAlbaran(contenedor) {
     const nif = normalizarNif(l.nif?.valor);
     if (nif) cliente = (await window.api.clientes.listar({ texto: l.nif.valor })).find((c) => normalizarNif(c.nif) === nif) ?? null;
     const zonaCliente = el('div');
+    const productos = await window.api.productos.listar({});
+    const sugerencias = el('datalist', { id: 'productos-albaran' });
+    // Los generales y, de los creados desde una lista, solo los de la lista del cliente elegido.
+    const pintarSugerencias = async () => {
+      const elegido = cliente;
+      const suyos = new Set((elegido ? await window.api.clientes.precios(elegido.id) : []).map((x) => x.producto_id));
+      if (elegido !== cliente) return; // cambió de cliente mientras se cargaba
+      rellenar(sugerencias, productos.filter((p) => p.cliente_id == null || suyos.has(p.id)).map((p) => el('option', { value: p.descripcion })));
+    };
     const alta = dialogoAltaRapida((nuevo) => { cliente = nuevo; pintarCliente(); });
-    const pintarCliente = () => rellenar(zonaCliente,
+    const pintarCliente = () => { pintarSugerencias(); rellenar(zonaCliente,
       cliente
         ? el('div', { className: 'cliente-elegido' }, el('div', {}, el('p', {}, cliente.nombre), cliente.nif && el('p', {}, `NIF ${cliente.nif}`)),
           boton('Cambiar cliente', { 'data-tamano': 'pequeno', onclick: () => { cliente = null; pintarCliente(); zonaCliente.querySelector('input').focus(); } }))
         : buscadorClientes({ alElegir: (c) => { cliente = c; pintarCliente(); }, alCrear: (t) => alta.abrir(t) }),
-      (l.cliente || l.nif) && el('p', { className: 'ayuda' }, [l.cliente && `Cliente leído: «${l.cliente.texto}»`, l.nif && `NIF leído: ${l.nif.valor ?? l.nif.texto}`].filter(Boolean).join(' · ')));
+      (l.cliente || l.nif) && el('p', { className: 'ayuda' }, [l.cliente && `Cliente leído: «${l.cliente.texto}»`, l.nif && `NIF leído: ${l.nif.valor ?? l.nif.texto}`].filter(Boolean).join(' · '))); };
     pintarCliente();
 
     // Cada fila: un renglón del papel, con los recortes de lo escrito y sus campos editables. Se marcan los dudosos.
@@ -63,7 +72,6 @@ export async function importarAlbaran(contenedor) {
       tr.querySelector('[name=descripcion]').setAttribute('list', 'productos-albaran'); // `list` es de solo lectura como propiedad
       return { tr, incluir };
     });
-    const sugerencias = el('datalist', { id: 'productos-albaran' }, (await window.api.productos.listar({})).map((p) => el('option', { value: p.descripcion })));
 
     const form = el('form', { 'aria-label': 'Revisar albarán escaneado' },
       el('fieldset', {}, el('legend', {}, 'Cliente'), zonaCliente),

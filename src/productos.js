@@ -26,7 +26,7 @@ function validar(d) {
   return p;
 }
 
-const SELECT = 'SELECT id, descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct FROM productos';
+const SELECT = 'SELECT id, descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct, cliente_id, (SELECT nombre FROM clientes WHERE clientes.id = productos.cliente_id) AS cliente FROM productos';
 
 const listar = (db, { texto = '' } = {}) =>
   db.prepare(`${SELECT} WHERE sin_tildes(descripcion) LIKE @l OR sin_tildes(codigo) LIKE @l ORDER BY descripcion`).all({ l: `%${sinTildes(t(texto))}%` });
@@ -36,11 +36,15 @@ const obtener = (db, id) => db.prepare(`${SELECT} WHERE id = ?`).get(id) ?? null
 function guardar(db, datos) {
   const p = validar(datos);
   if (datos.id) {
-    const r = db.prepare('UPDATE productos SET descripcion = @descripcion, precio = @precio, tipo_iva = @tipo_iva, unidad = @unidad, envase = @envase, codigo = @codigo, proveedor = @proveedor, familia = @familia, coste = @coste, margen_pct = @margen_pct WHERE id = @id').run({ ...p, id: datos.id });
-    if (!r.changes) throw new Error('El producto no existe.');
+    db.transaction(() => {
+      const r = db.prepare('UPDATE productos SET descripcion = @descripcion, precio = @precio, tipo_iva = @tipo_iva, unidad = @unidad, envase = @envase, codigo = @codigo, proveedor = @proveedor, familia = @familia, coste = @coste, margen_pct = @margen_pct WHERE id = @id').run({ ...p, id: datos.id });
+      if (!r.changes) throw new Error('El producto no existe.');
+      // En un producto de un cliente manda su precio en precios_cliente: sin esto, editarlo a mano no tendría efecto.
+      db.prepare('UPDATE precios_cliente SET precio = ? WHERE producto_id = ? AND cliente_id = (SELECT cliente_id FROM productos WHERE id = ?)').run(p.precio, datos.id, datos.id);
+    })();
     return obtener(db, datos.id);
   }
-  const r = db.prepare('INSERT INTO productos (descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct) VALUES (@descripcion, @precio, @tipo_iva, @unidad, @envase, @codigo, @proveedor, @familia, @coste, @margen_pct)').run(p);
+  const r = db.prepare('INSERT INTO productos (descripcion, precio, tipo_iva, unidad, envase, codigo, proveedor, familia, coste, margen_pct, cliente_id) VALUES (@descripcion, @precio, @tipo_iva, @unidad, @envase, @codigo, @proveedor, @familia, @coste, @margen_pct, @cliente_id)').run({ ...p, cliente_id: datos.cliente_id ?? null });
   return obtener(db, Number(r.lastInsertRowid));
 }
 

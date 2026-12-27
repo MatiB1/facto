@@ -288,6 +288,9 @@ const MIGRACIONES = [
     PRIMARY KEY (cliente_id, producto_id)
   );
   CREATE INDEX precios_cliente_producto ON precios_cliente (producto_id);`,
+  // 17: cliente dueño de los productos que crea la importación de su lista (NULL = producto general). Solo valen para él.
+  `ALTER TABLE productos ADD COLUMN cliente_id INTEGER REFERENCES clientes(id) ON DELETE CASCADE;
+  CREATE INDEX productos_cliente ON productos (cliente_id);`,
 ];
 
 function abrir(ruta = ':memory:') {

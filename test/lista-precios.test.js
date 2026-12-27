@@ -255,3 +255,52 @@ test('columnas elegidas a mano: conservan lo que la lista no trae y se recuerdan
   await assert.rejects(importarProductos(db, ruta, { mapeo: { ...mapeo, columnas: { precio: 2 } } }), /descripción/);
   await assert.rejects(importarProductos(db, ruta, { mapeo: { ...mapeo, hoja: 3 } }), /hoja/);
 });
+
+test('productos propios de cada cliente: la lista de uno no se junta con la de otro', async () => {
+  const db = abrir();
+  const [ana, luis] = ['Ana', 'Luis'].map((nombre) => clientes.guardar(db, { nombre }));
+  const general = productos.guardar(db, { descripcion: 'Fregona', precio: 500 });
+  const lista = (...filas) => libroCon({ Hoja1: [['Producto', 'Precio'], ...filas] });
+  const deAna = await lista(['Lejía', 3], ['Jabón lavavajillas máquina', 10]);
+  const deLuis = await lista(['Lejía', 4], ['Jabón lavavaj. máquina', 12]);
+  const importar = (ruta, c) => importarProductos(db, ruta, { clienteId: c.id, aplicar: true });
+  const precios = (c) => Object.fromEntries(clientes.precios(db, c.id).map((p) => [p.descripcion, p.precio]));
+  const duenos = () => productos.listar(db).map((p) => [p.descripcion, p.cliente, p.precio]).sort();
+
+  await importar(deAna, ana);
+  const r = await importar(deLuis, luis);
+  assert.deepEqual([r.precios, r.nuevos.map((n) => n.sugerido), r.libres.map((l) => l.id)], [[], [null, null], [general.id]]);
+  assert.deepEqual(precios(ana), { 'Jabón lavavajillas máquina': 1000, 'Lejía': 300 });
+  assert.deepEqual(precios(luis), { 'Jabón lavavaj. máquina': 1200, 'Lejía': 400 });
+  const esperados = [['Fregona', null, 500], ['Jabón lavavaj. máquina', 'Luis', 1200], ['Jabón lavavajillas máquina', 'Ana', 1000], ['Lejía', 'Ana', 300], ['Lejía', 'Luis', 400]];
+  assert.deepEqual(duenos(), esperados.sort());
+
+  // Reimportar, también tras quitar los precios, no duplica.
+  const r2 = await importar(deAna, ana);
+  assert.deepEqual([r2.crear, r2.precios.map((p) => p.general)], [0, [null, null]]);
+  clientes.quitarPrecios(db, ana.id);
+  assert.equal((await importar(deAna, ana)).crear, 0);
+  assert.deepEqual(duenos(), esperados);
+
+  // La lista nueva del cliente actualiza el precio de sus productos.
+  await importar(await lista(['Lejía', 3.5]), ana);
+  const lejia = productos.listar(db).find((p) => p.cliente_id === ana.id && p.descripcion === 'Lejía');
+  assert.equal(lejia.precio, 350);
+
+  const conCoste = await libroCon({ Hoja1: [['Producto', 'Neto', 'BNF'], ['Lejía', 2, 75]] });
+  await importar(conCoste, ana);
+  const { precio, coste, margen_pct } = productos.obtener(db, lejia.id);
+  assert.deepEqual([precio, coste, margen_pct], [350, 200, 75]);
+  Object.assign(lejia, { coste, margen_pct });
+
+  // La lista general no toca los productos propios: crea el suyo.
+  assert.equal((await importarProductos(db, await lista(['Lejía', 9]), { aplicar: true })).crear, 1);
+  assert.deepEqual(productos.obtener(db, lejia.id), lejia);
+
+  productos.guardar(db, { ...lejia, precio: 375 });
+  assert.deepEqual(precios(ana), { 'Lejía': 375 });
+  assert.equal(precios(luis)['Lejía'], 400);
+
+  clientes.borrar(db, ana.id);
+  assert.deepEqual(productos.listar(db).map((p) => [p.descripcion, p.cliente]).sort(), [['Fregona', null], ['Jabón lavavaj. máquina', 'Luis'], ['Lejía', null], ['Lejía', 'Luis']]);
+});

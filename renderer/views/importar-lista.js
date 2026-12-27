@@ -28,7 +28,8 @@ export async function importarLista(contenedor, cliente = null) {
         el('li', {}, 'Vale cualquier hoja con una fila por producto: Facto averigua qué es cada columna y, si duda, te lo pregunta.'),
         cliente
           ? [el('li', {}, `Al elegir un producto en un documento para ${cliente.nombre}, saldrá el precio de esta lista. En los productos que no estén, el general.`),
-            el('li', {}, 'La lista nueva sustituye a la anterior de este cliente. Los precios generales no cambian.')]
+            el('li', {}, 'La lista nueva sustituye a la anterior de este cliente. Los precios generales no cambian.'),
+            el('li', {}, 'Los productos que se creen desde esta lista son solo para este cliente: los demás no los ven.')]
           : [el('li', {}, 'El precio sin IVA sale de la columna de precio o, si no hay, del coste (neto) más el beneficio.'),
             el('li', {}, 'Los productos que ya existen se actualizan. Los que no están en la lista no se tocan.'),
             el('li', {}, 'Si cambiaste a mano el IVA de un producto, se respeta.')],
@@ -107,7 +108,7 @@ export async function importarLista(contenedor, cliente = null) {
       : [tarjeta(hecho ? 'Creados' : 'Nuevos', r.crear, 'exito'), tarjeta(hecho ? 'Actualizados' : 'A actualizar', r.actualizar, 'atencion'), tarjeta('Sin cambios', r.sinCambios, 'neutro')],
     tarjeta('Filas rechazadas', r.rechazadas.length, 'error')),
     plegada('Cambios de precio', r.cambiosPrecio, (c) => `${c.descripcion}: ${aEuros(c.antes)} € → ${aEuros(c.despues)} €`),
-    cliente && plegada('Vuelven al precio general porque ya no están en la lista', r.quitados, (d) => d),
+    cliente && plegada('Ya no están en la lista (vuelven al precio general; los que eran solo de este cliente dejan de salir)', r.quitados, (d) => d),
     plegada('Filas rechazadas', r.rechazadas, (d) => `Fila ${d.fila}: ${d.descripcion || '—'} — ${d.motivo}`),
     plegada('Filas repetidas en el archivo', r.duplicados, (d) => `Fila ${d.fila}: ${d.descripcion}`),
     plegada('Filas sin precio, tomadas como títulos de familia', r.familias, (f) => f),
@@ -137,7 +138,7 @@ export async function importarLista(contenedor, cliente = null) {
       resumen(r, false),
       nuevos?.nodo,
       cliente && r.precios.length > 0 && [el('h3', {}, 'Precios'), tabla(['En la lista', 'En Productos', ['General', num], ['Este cliente', num]], r.precios.map((p) => () => el('tr', {},
-        el('td', { 'data-texto-largo': '' }, p.descripcion), el('td', { 'data-texto-largo': '' }, p.producto), el('td', num, `${aEuros(p.general)} €`), el('td', num, `${aEuros(p.precio)} €`))))],
+        el('td', { 'data-texto-largo': '' }, p.descripcion), el('td', { 'data-texto-largo': '' }, p.producto), el('td', num, p.general == null ? '—' : `${aEuros(p.general)} €`), el('td', num, `${aEuros(p.precio)} €`))))],
       mensajes,
       el('div', { className: 'barra-acciones' }, r.leidos > 0 && boton('Importar', { 'data-variante': 'principal', onclick: importar }),
         boton('Elegir otro archivo', { onclick: elegir }), boton('Cancelar', { href: volver, 'data-variante': 'sutil' }))));
@@ -157,7 +158,7 @@ export async function importarLista(contenedor, cliente = null) {
     const ordenados = [...r.nuevos].sort((a, b) => !!b.sugerido - !!a.sugerido);
     return {
       nodo: el('section', { 'aria-labelledby': 't-nue' }, el('h3', { id: 't-nue' }, 'No están en Productos con ese nombre'),
-        el('p', {}, 'Si alguno es un producto que ya tienes con otro nombre, elígelo. Si dejas el hueco vacío, se crea como producto nuevo, con este precio también como general.',
+        el('p', {}, 'Si alguno es un producto que ya tienes con otro nombre, elígelo. Si dejas el hueco vacío, se crea como producto nuevo solo para este cliente.',
           elegidos.size > 0 && ' Los que ya vienen rellenos son sugerencias: compruébalas.'),
         tabla(['En la lista', ['Precio', num], 'Es el mismo que'], ordenados.map(fila), { clase: 'doc-lines' }),
         el('datalist', { id: 'productos-libres' }, [...porEtiqueta.keys()].map((value) => el('option', { value })))),
